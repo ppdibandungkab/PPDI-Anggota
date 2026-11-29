@@ -6452,7 +6452,7 @@ app.post('/api/whatsapp/settings', requirePermission('settings-whatsapp', 'edit'
   }
 });
 
-// Send WhatsApp Notification via Fonnte Gateway
+// Send WhatsApp Notification Gateway
 app.post('/api/whatsapp/send', async (req, res) => {
   const {
     target,

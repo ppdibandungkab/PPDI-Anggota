@@ -333,7 +333,7 @@ export const SendSekdesUserModal: React.FC<SendSekdesUserModalProps> = ({
           type: 'success',
           text:
             result.mode === 'fonnte'
-              ? `Akses akun Admin Desa berhasil dikirim ke Sekretaris Desa ${namaDesa} via Fonnte API.`
+              ? `Akses akun Admin Desa berhasil dikirim ke Sekretaris Desa ${namaDesa}.`
               : `Membuka WhatsApp (wa.me) untuk Sekretaris Desa ${namaDesa} (${phone}).`,
         });
       } else {

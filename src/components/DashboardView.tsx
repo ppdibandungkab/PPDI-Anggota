@@ -1243,7 +1243,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
                           }
                           title={
                             isFonnteWebhookActive(appSettings?.whatsappSettings)
-                              ? 'Kirim pengingat WhatsApp via Fonnte'
+                              ? 'Kirim pengingat WhatsApp'
                               : 'Hubungi via WhatsApp (wa.me)'
                           }
                           className="text-emerald-700 font-bold hover:underline flex items-center gap-1 font-sans cursor-pointer disabled:opacity-50"
@@ -1414,7 +1414,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
                             className="text-emerald-700 font-bold hover:underline flex items-center gap-1 font-sans cursor-pointer disabled:opacity-50"
                             title={
                               isFonnteWebhookActive(appSettings?.whatsappSettings)
-                                ? 'Kirim Pesan WhatsApp Pengingat via Fonnte'
+                                ? 'Kirim Pesan WhatsApp Pengingat'
                                 : 'Kirim Pesan WhatsApp Pengingat (wa.me)'
                             }
                           >

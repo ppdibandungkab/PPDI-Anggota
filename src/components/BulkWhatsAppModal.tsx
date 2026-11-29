@@ -173,7 +173,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
       const memberId = member.anggota.id_anggota;
       setStatusMap((prev) => ({
         ...prev,
-        [memberId]: { status: 'sending', detail: 'Mengirim via Fonnte...' },
+        [memberId]: { status: 'sending', detail: 'Mengirim Whatsapp...' },
       }));
 
       const { message } = buildMemberMessage(member);

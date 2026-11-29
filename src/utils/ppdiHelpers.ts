@@ -1293,7 +1293,7 @@ export async function dispatchWhatsAppNotification(params: {
       mode: 'fonnte',
       message:
         res.data?.message ||
-        `Notifikasi WhatsApp berhasil dikirim via Fonnte ke ${params.recipientName || cleanPhone}.`,
+        `Notifikasi WhatsApp berhasil dikirim ke ${params.recipientName || cleanPhone}.`,
       waMeUrl,
       detail: res.data,
     };

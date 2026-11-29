@@ -239,7 +239,7 @@ export const WhatsAppSettingsView: React.FC = () => {
       setFeedback({
         type: 'success',
         text: payload.enabled
-          ? `Pengaturan WhatsApp disimpan${waSaveRes.data?.dbSynced ? ' ke database (whatsapp_senders)' : ''}! Mode Gateway Fonnte & Webhook AKTIF — semua notifikasi otomatis dikirim via Fonnte.`
+          ? `Pengaturan WhatsApp disimpan${waSaveRes.data?.dbSynced ? ' ke database (whatsapp_senders)' : ''}! Mode Gateway Fonnte & Webhook AKTIF — semua notifikasi otomatis dikirim.`
           : `Pengaturan WhatsApp disimpan${waSaveRes.data?.dbSynced ? ' ke database (whatsapp_senders)' : ''}! Mode Webhook NONAKTIF — pengiriman otomatis kembali menggunakan API wa.me standar.`,
       });
     } catch (err: any) {

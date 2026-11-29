@@ -628,7 +628,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
                 }
                 setIsBulkWaModalOpen(true);
               }}
-              title="Kirim Notifikasi WhatsApp Massal via Fonnte untuk anggota yang dicentang"
+              title="Kirim Notifikasi WhatsApp Massal untuk anggota yang dicentang"
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs border ${
                 selectedMembersList.length > 0
                   ? 'text-white bg-emerald-700 hover:bg-emerald-800 border-emerald-800'
