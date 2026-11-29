@@ -252,7 +252,7 @@ const MainAppContent: React.FC = () => {
           {activeTab === 'pensiun' && (
             <RetirementAlertView onOpenDetailModal={handleOpenDetailModal} />
           )}
-          {activeTab === 'arsip' && <ArsipSKView />}
+          {activeTab === 'arsip' && <ArsipSKView onOpenDetailModal={handleOpenDetailModal} />}
           {activeTab === 'regulasi' && <PustakaRegulasiView />}
           {activeTab === 'iuran' && <IuranView />}
           {activeTab === 'log-aktivitas' && <LogAktivitasView />}

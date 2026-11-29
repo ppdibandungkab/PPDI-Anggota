@@ -317,6 +317,267 @@
   font-weight: 700;
 }
 
+/* ========================================================================= */
+/* DARK MODE KHUSUS DASHBOARDVIEW (CSS CLASS TOGGLE: .dashboard-dark-mode)   */
+/* ========================================================================= */
+.dashboard-print-root.dashboard-dark-mode:not(.dashboard-print-preview-mode) {
+  background-color: #0b1116;
+  color: #e5ecf0;
+  border-radius: 1rem;
+  padding: 1rem;
+  border: 1px solid #1e2c36;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+@media (min-width: 640px) {
+  .dashboard-print-root.dashboard-dark-mode:not(.dashboard-print-preview-mode) {
+    padding: 1.25rem;
+  }
+}
+
+/* Primary elevated cards & panels */
+.dashboard-dark-mode .dashboard-screen-content .bg-white,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-white/"] {
+  background-color: #131c24 !important;
+  color: #e5ecf0;
+}
+
+/* Recessed containers & neutral surfaces */
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-50,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-neutral-50/"] {
+  background-color: #18232d !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-100,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-neutral-100/"] {
+  background-color: #1d2a35 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-200 {
+  background-color: #263644 !important;
+}
+
+/* Quick Action gradient cards */
+.dashboard-dark-mode .dashboard-screen-content .bg-gradient-to-br {
+  background-image: linear-gradient(135deg, #16222c 0%, #111920 100%) !important;
+}
+
+/* Borders */
+.dashboard-dark-mode .dashboard-screen-content .border-neutral-100,
+.dashboard-dark-mode .dashboard-screen-content .border-neutral-200,
+.dashboard-dark-mode .dashboard-screen-content [class*="border-neutral-200/"],
+.dashboard-dark-mode .dashboard-screen-content .border-neutral-300 {
+  border-color: #243340 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .divide-neutral-100 > :not(:first-child),
+.dashboard-dark-mode .dashboard-screen-content .divide-neutral-200 > :not(:first-child) {
+  border-color: #243340 !important;
+}
+
+/* Typography hierarchy */
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-900 {
+  color: #f1f5f9 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-800 {
+  color: #e2e8f0 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-700 {
+  color: #cbd5e1 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-600 {
+  color: #9fb0be !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-500 {
+  color: #889aa9 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-neutral-400 {
+  color: #6e8191 !important;
+}
+
+/* Active segmented control tabs */
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-100 > .bg-white,
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-100 > button.bg-white {
+  background-color: #064E3B !important;
+  color: #ffffff !important;
+}
+
+/* Semantic emerald surfaces & text */
+.dashboard-dark-mode .dashboard-screen-content .bg-emerald-50,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-emerald-50/"] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-emerald-100,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-emerald-100/"] {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .border-emerald-100,
+.dashboard-dark-mode .dashboard-screen-content .border-emerald-200,
+.dashboard-dark-mode .dashboard-screen-content .border-emerald-300 {
+  border-color: rgba(52, 211, 153, 0.3) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-emerald-950,
+.dashboard-dark-mode .dashboard-screen-content .text-emerald-900,
+.dashboard-dark-mode .dashboard-screen-content .text-emerald-800,
+.dashboard-dark-mode .dashboard-screen-content .text-emerald-700,
+.dashboard-dark-mode .dashboard-screen-content .text-\[\#064E3B\] {
+  color: #6ee7b7 !important;
+}
+
+/* Semantic amber surfaces & text */
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-50,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-amber-50/"] {
+  background-color: rgba(245, 158, 11, 0.13) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-100,
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-200 {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .border-amber-200,
+.dashboard-dark-mode .dashboard-screen-content [class*="border-amber-200/"],
+.dashboard-dark-mode .dashboard-screen-content .border-amber-300 {
+  border-color: rgba(251, 191, 36, 0.32) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-amber-950,
+.dashboard-dark-mode .dashboard-screen-content .text-amber-900,
+.dashboard-dark-mode .dashboard-screen-content [class*="text-amber-900/"],
+.dashboard-dark-mode .dashboard-screen-content .text-amber-800,
+.dashboard-dark-mode .dashboard-screen-content .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+/* Preserve dark ink on bright amber CTA buttons (e.g. Cetak Laporan) */
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-300,
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-300 *,
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-400,
+.dashboard-dark-mode .dashboard-screen-content .bg-amber-400 * {
+  color: #111827 !important;
+}
+
+/* Semantic red / critical alert surfaces & text */
+.dashboard-dark-mode .dashboard-screen-content .bg-red-50,
+.dashboard-dark-mode .dashboard-screen-content [class*="bg-red-50/"] {
+  background-color: rgba(239, 68, 68, 0.13) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-red-100,
+.dashboard-dark-mode .dashboard-screen-content .bg-red-200 {
+  background-color: rgba(239, 68, 68, 0.24) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .border-red-200,
+.dashboard-dark-mode .dashboard-screen-content [class*="border-red-200/"],
+.dashboard-dark-mode .dashboard-screen-content .border-red-300 {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-red-950,
+.dashboard-dark-mode .dashboard-screen-content .text-red-900,
+.dashboard-dark-mode .dashboard-screen-content [class*="text-red-900/"],
+.dashboard-dark-mode .dashboard-screen-content .text-red-800,
+.dashboard-dark-mode .dashboard-screen-content .text-red-700 {
+  color: #fca5a5 !important;
+}
+
+/* Semantic blue surfaces & text */
+.dashboard-dark-mode .dashboard-screen-content .bg-blue-50,
+.dashboard-dark-mode .dashboard-screen-content .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .border-blue-200 {
+  border-color: rgba(96, 165, 250, 0.32) !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .text-blue-900,
+.dashboard-dark-mode .dashboard-screen-content .text-blue-800 {
+  color: #93c5fd !important;
+}
+
+/* Form controls (inputs, selects, textareas) */
+.dashboard-dark-mode .dashboard-screen-content input:not([type="checkbox"]):not([type="radio"]),
+.dashboard-dark-mode .dashboard-screen-content select,
+.dashboard-dark-mode .dashboard-screen-content textarea {
+  background-color: #0e161d !important;
+  color: #f1f5f9 !important;
+  border-color: #2b3c4b !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content select option {
+  background-color: #131c24;
+  color: #f1f5f9;
+}
+
+/* Dark button refinement */
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-900 {
+  background-color: #1f2e3b !important;
+  border: 1px solid #324657;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .bg-neutral-900:hover {
+  background-color: #283b4b !important;
+}
+
+/* Hover adjustments on dark surfaces */
+.dashboard-dark-mode .dashboard-screen-content .hover\:bg-neutral-50:hover,
+.dashboard-dark-mode .dashboard-screen-content .hover\:bg-neutral-100:hover,
+.dashboard-dark-mode .dashboard-screen-content .hover\:bg-neutral-200:hover {
+  background-color: #223240 !important;
+}
+
+/* Recharts dark-mode legibility */
+.dashboard-dark-mode .dashboard-screen-content .recharts-cartesian-grid line {
+  stroke: #243340 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-cartesian-axis-line,
+.dashboard-dark-mode .dashboard-screen-content .recharts-cartesian-axis-tick-line {
+  stroke: #334756 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-cartesian-axis-tick-value,
+.dashboard-dark-mode .dashboard-screen-content .recharts-text {
+  fill: #9fb0be !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-legend-item-text {
+  color: #cbd5e1 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-area-curve[stroke="#064E3B"],
+.dashboard-dark-mode .dashboard-screen-content .recharts-line-curve[stroke="#064E3B"] {
+  stroke: #34d399 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-dot[fill="#064E3B"] {
+  fill: #34d399 !important;
+  stroke: #0b1116 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-bar-rectangle path[fill="#064E3B"] {
+  fill: #10b981 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-bar-rectangle path[fill="#E5E7EB"] {
+  fill: #263644 !important;
+}
+
+.dashboard-dark-mode .dashboard-screen-content .recharts-reference-line text {
+  fill: #fbbf24 !important;
+}
+
 @media print {
   @page {
     size: portrait;
@@ -347,14 +608,17 @@
 
   /* Print-friendly view specifically for DashboardView PDF Report */
   .dashboard-print-root,
-  .dashboard-print-root.dashboard-print-preview-mode {
+  .dashboard-print-root.dashboard-print-preview-mode,
+  .dashboard-print-root.dashboard-dark-mode {
     page: dashboard-report;
     width: 100% !important;
     background: #ffffff !important;
     color: #111113 !important;
     padding: 0 !important;
     margin: 0 !important;
+    border: none !important;
     border-radius: 0 !important;
+    box-shadow: none !important;
   }
 
   .dashboard-print-report,

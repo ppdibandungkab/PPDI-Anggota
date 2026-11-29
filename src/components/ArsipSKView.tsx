@@ -20,13 +20,39 @@ import {
   History,
   Clock,
   PenTool,
+  Archive,
+  RotateCcw,
+  Bot,
+  UserCheck,
 } from 'lucide-react';
+import { computeRetirementDeadline } from '../utils/retirementReportExport';
 import { PermissionGate } from './PermissionGate';
 import { MemberCombobox } from './MemberCombobox';
 import { SignatureCanvas } from './SignatureCanvas';
 
-export const ArsipSKView: React.FC = () => {
-  const { fullMembers, riwayatList, kecamatanList, desaList, jabatanList, addRiwayatJabatan, hasPermission, currentUser } = usePPDI();
+interface ArsipSKViewProps {
+  onOpenDetailModal?: (member: AnggotaFullDetail) => void;
+}
+
+export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) => {
+  const {
+    fullMembers,
+    riwayatList,
+    kecamatanList,
+    desaList,
+    jabatanList,
+    addRiwayatJabatan,
+    hasPermission,
+    currentUser,
+    arsipSubTab,
+    setArsipSubTab,
+    archivedPurnaMembers,
+    archivedPurnaMap,
+    autoArchivePurnaEnabled,
+    setAutoArchivePurnaEnabled,
+    unarchivePurnaMember,
+    runAutoArchivePurnaTugas,
+  } = usePPDI();
 
   const userKecId = currentUser?.id_kecamatan_scope || currentUser?.id_kecamatan;
   const userDesaId = currentUser?.id_desa;
@@ -42,6 +68,7 @@ export const ArsipSKView: React.FC = () => {
     member?: AnggotaFullDetail;
   } | null>(null);
   const [historyModalMemberKey, setHistoryModalMemberKey] = useState<string | null>(null);
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
 
   // Scoped members for upload modal
   const uploadMemberOptions = useMemo(() => {
@@ -343,6 +370,42 @@ export const ArsipSKView: React.FC = () => {
     });
   }, [scopedUploadedDocs, filterKec, searchQuery, userRole]);
 
+  // Filter daftar Anggota Purna Tugas yang sudah diarsipkan berdasarkan Kecamatan & kata kunci pencarian
+  const filteredArchivedPurna = useMemo(() => {
+    const cleanId = (id?: string | null) => (id ? String(id).replace(/\./g, '').trim() : '');
+    return archivedPurnaMembers.filter((m) => {
+      if (
+        userRole !== 'Admin_Kecamatan' &&
+        userRole !== 'Admin_Desa' &&
+        userRole !== 'Anggota' &&
+        filterKec !== 'all'
+      ) {
+        const mKec = cleanId(m.kecamatan?.id_kecamatan || m.desa?.id_kecamatan);
+        if (mKec !== cleanId(filterKec)) return false;
+      }
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = m.anggota.nama_lengkap.toLowerCase().includes(q);
+        const matchNik = m.anggota.nik.toLowerCase().includes(q);
+        const matchDesa = (m.desa?.nama_desa || '').toLowerCase().includes(q);
+        const matchKec = (m.kecamatan?.nama_kecamatan || '').toLowerCase().includes(q);
+        const matchJab = (m.jabatanRef?.nama_jabatan || '').toLowerCase().includes(q);
+        if (!matchName && !matchNik && !matchDesa && !matchKec && !matchJab) return false;
+      }
+      return true;
+    });
+  }, [archivedPurnaMembers, filterKec, searchQuery, userRole]);
+
+  const handleSyncAutoArchive = async () => {
+    const count = await runAutoArchivePurnaTugas();
+    setArchiveNotice(
+      count > 0
+        ? `Berhasil mengarsipkan ${count} anggota purna tugas baru ke modul Arsip.`
+        : 'Semua anggota yang telah memasuki masa purna tugas sudah tersinkronisasi di Arsip.'
+    );
+  };
+
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError('');
@@ -451,14 +514,14 @@ export const ArsipSKView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-200 gap-3">
         <div>
           <h1 className="text-xl font-bold text-neutral-900 tracking-tight">
-            e-Arsip Berkas Surat Keputusan (SK)
+            e-Arsip Berkas SK &amp; Anggota Purna Tugas
           </h1>
           <p className="text-xs text-neutral-500 mt-0.5">
-            Penyimpanan digital SK Pengangkatan & Pemberhentian perangkat desa PPDI Kab. Bandung
+            Penyimpanan digital SK Pengangkatan serta arsip otomatis perangkat desa yang telah memasuki masa purna tugas
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Server Folder Inspector Button */}
           <button
             onClick={() => setShowFolderModal(true)}
@@ -481,13 +544,89 @@ export const ArsipSKView: React.FC = () => {
         </div>
       </div>
 
+      {/* Sub-Tab Switcher: Arsip Berkas SK vs Arsip Anggota Purna Tugas */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 bg-neutral-100 rounded-xl border border-neutral-200 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setArsipSubTab('sk')}
+            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-2 ${
+              arsipSubTab === 'sk'
+                ? 'bg-white text-emerald-950 shadow-2xs'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 text-[#064E3B]" />
+            <span>Arsip Berkas SK</span>
+            <span className="px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 font-mono text-[10px] font-bold">
+              {scopedUploadedDocs.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setArsipSubTab('purna')}
+            className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-2 ${
+              arsipSubTab === 'purna'
+                ? 'bg-white text-emerald-950 shadow-2xs'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            <Archive className="w-3.5 h-3.5 text-amber-700" />
+            <span>Arsip Anggota Purna Tugas</span>
+            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">
+              {archivedPurnaMembers.length}
+            </span>
+          </button>
+        </div>
+
+        {arsipSubTab === 'purna' && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 font-semibold cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoArchivePurnaEnabled}
+                onChange={(e) => setAutoArchivePurnaEnabled(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[#064E3B] rounded cursor-pointer"
+              />
+              <Bot className="w-3.5 h-3.5 text-[#064E3B]" />
+              <span>Pengarsipan Otomatis Purna Tugas</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleSyncAutoArchive}
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Sinkronkan Arsip</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {archiveNotice && (
+        <div className="p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-3">
+          <span className="font-medium">{archiveNotice}</span>
+          <button
+            type="button"
+            onClick={() => setArchiveNotice(null)}
+            className="text-xs font-bold underline cursor-pointer shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {/* Filter and Search */}
       <div className="bg-white p-3 rounded-xl border border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cari Nomor SK, Nama Perangkat Desa, Desa, atau File..."
+            placeholder={
+              arsipSubTab === 'purna'
+                ? 'Cari Nama, NIK, Jabatan, Desa, atau Kecamatan anggota purna tugas...'
+                : 'Cari Nomor SK, Nama Perangkat Desa, Desa, atau File...'
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-900 focus:outline-hidden focus:bg-white"
@@ -495,13 +634,20 @@ export const ArsipSKView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[11px]"
-            title="Hanya menampilkan file SK yang diupload terakhir untuk masing-masing perangkat desa"
-          >
-            <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>SK Terakhir Diunggah: {filteredDocs.length} berkas</span>
-          </span>
+          {arsipSubTab === 'sk' ? (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[11px]"
+              title="Hanya menampilkan file SK yang diupload terakhir untuk masing-masing perangkat desa"
+            >
+              <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>SK Terakhir Diunggah: {filteredDocs.length} berkas</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
+              <Archive className="w-3.5 h-3.5 text-amber-700" />
+              <span>Diarsipkan: {filteredArchivedPurna.length} anggota purna tugas</span>
+            </span>
+          )}
 
           <div className="flex items-center gap-2">
             <label className="text-neutral-500 font-medium whitespace-nowrap">Filter Kecamatan:</label>
@@ -523,7 +669,158 @@ export const ArsipSKView: React.FC = () => {
         </div>
       </div>
 
-      {/* Documents Table */}
+      {/* Arsip Anggota Purna Tugas View */}
+      {arsipSubTab === 'purna' && (
+        <div className="space-y-3">
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[#064E3B] shrink-0" />
+              <span>
+                Anggota pada daftar ini telah memasuki masa purna tugas (usia ≥ 60 tahun atau berstatus Purna Tugas), sehingga{' '}
+                <strong>otomatis diarsipkan</strong> dan <strong>tidak lagi muncul di notifikasi peringatan harian</strong>.
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-neutral-50 border-b border-neutral-200 text-neutral-600 font-semibold">
+                    <th className="py-3 px-4">Nama Perangkat &amp; NIK</th>
+                    <th className="py-3 px-4">Jabatan Terakhir &amp; Wilayah</th>
+                    <th className="py-3 px-4">Tgl Lahir &amp; Purna Tugas</th>
+                    <th className="py-3 px-4">Usia</th>
+                    <th className="py-3 px-4 text-center">Status &amp; Pengarsipan</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 text-neutral-800">
+                  {filteredArchivedPurna.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 px-4 text-center text-neutral-500">
+                        <div className="space-y-1.5 max-w-md mx-auto">
+                          <Archive className="w-8 h-8 text-neutral-300 mx-auto" />
+                          <div className="font-semibold text-neutral-700">
+                            {archivedPurnaMembers.length === 0
+                              ? 'Belum ada anggota purna tugas di arsip'
+                              : 'Tidak ada data arsip purna tugas yang cocok dengan pencarian'}
+                          </div>
+                          <p className="text-[11px] text-neutral-400">
+                            Perangkat desa yang genap berusia 60 tahun akan otomatis dipindahkan ke halaman ini saat pengarsipan otomatis aktif.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredArchivedPurna.map((m) => {
+                      const id = String(m.anggota.id_anggota);
+                      const rec = archivedPurnaMap[id];
+                      const { tanggalPurnaTugas } = computeRetirementDeadline(m.anggota.tanggal_lahir);
+                      const archivedDateLabel = rec?.archived_at
+                        ? new Date(rec.archived_at).toLocaleDateString('id-ID', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : 'Otomatis (Status Purna)';
+
+                      return (
+                        <tr key={id} className="hover:bg-neutral-50/70 transition-colors">
+                          <td className="py-3 px-4">
+                            <div
+                              onClick={() => onOpenDetailModal?.(m)}
+                              className={`font-semibold text-neutral-900 uppercase tracking-tight ${
+                                onOpenDetailModal ? 'hover:text-emerald-800 cursor-pointer' : ''
+                              }`}
+                            >
+                              {m.anggota.nama_lengkap.toUpperCase()}
+                            </div>
+                            <div className="text-[11px] font-mono text-neutral-500">
+                              NIK: {m.anggota.nik}
+                            </div>
+                            {m.keanggotaan?.no_kta && (
+                              <div className="text-[10px] font-mono text-neutral-400">
+                                KTA: {m.keanggotaan.no_kta} ({m.keanggotaan.status_kta})
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-neutral-900">
+                              {m.jabatanRef?.nama_jabatan || 'Perangkat Desa'}
+                            </div>
+                            <div className="text-[11px] text-neutral-500">
+                              Desa {m.desa?.nama_desa || '-'}, Kec. {m.kecamatan?.nama_kecamatan || '-'}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 tabular-nums">
+                            <div>Lahir: {formatDateIndo(m.anggota.tanggal_lahir)}</div>
+                            <div className="text-[10px] font-mono text-neutral-500">
+                              Purna: {formatDateIndo(rec?.tanggal_purna_tugas || tanggalPurnaTugas)}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 font-bold tabular-nums text-neutral-900">
+                            {m.usia} Tahun
+                          </td>
+
+                          <td className="py-3 px-4 text-center space-y-1">
+                            <div>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-100 border border-neutral-200 text-neutral-700 font-semibold text-[10px]">
+                                <Archive className="w-3 h-3 text-neutral-500" />
+                                <span>{rec?.mode === 'manual' ? 'Arsip Manual' : 'Arsip Otomatis'}</span>
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-mono text-neutral-500">
+                              {archivedDateLabel}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {onOpenDetailModal && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenDetailModal(m)}
+                                  className="px-2.5 py-1 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Detail</span>
+                                </button>
+                              )}
+                              {userRole !== 'Anggota' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    unarchivePurnaMember(id);
+                                    setArchiveNotice(
+                                      `${m.anggota.nama_lengkap} dikembalikan dari Arsip Purna Tugas ke daftar pemantauan.`
+                                    );
+                                  }}
+                                  title="Kembalikan dari Arsip ke daftar pemantauan Purna Tugas"
+                                  className="px-2.5 py-1 text-xs font-medium text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>Pulihkan</span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Documents Table (Tab: Arsip Berkas SK) */}
+      {arsipSubTab === 'sk' && (
       <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
@@ -662,6 +959,7 @@ export const ArsipSKView: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Version History Modal */}
       {historyModalDoc && (

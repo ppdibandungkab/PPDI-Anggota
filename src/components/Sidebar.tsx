@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
 import { DEFAULT_ROLE_PERMISSIONS } from '../types/ppdi';
+import { isExemptFromPurnaTugas } from '../utils/ppdiHelpers';
 import {
   LayoutDashboard,
   Users,
@@ -56,6 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     visiblePendaftaran,
     appSettings,
     hasPermission,
+    isMemberArchivedPurna,
+    archivedPurnaMembers,
   } = usePPDI();
 
   const userRole = currentUser?.role || 'Superadmin_Kabupaten';
@@ -130,9 +133,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   }, [isSettingsActive]);
 
-  // Count pending retirement alerts scoped to visible members
+  // Count pending retirement alerts scoped to visible members (mengecualikan yang sudah diarsipkan & non-eligible)
   const criticalRetirementCount = visibleMembers.filter(
-    (m) => m.statusPensiun === 'Kritis (<6 Bln)' || m.statusPensiun === 'Siaga (<1 Thn)'
+    (m) =>
+      !isExemptFromPurnaTugas(m.jabatanRef, m.jabatanTerkini?.id_jabatan) &&
+      !isMemberArchivedPurna(m) &&
+      (m.statusPensiun === 'Kritis (<6 Bln)' || m.statusPensiun === 'Siaga (<1 Thn)')
   ).length;
 
   // Count pending registration approvals strictly scoped to user role
@@ -158,7 +164,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: criticalRetirementCount > 0 ? criticalRetirementCount : undefined,
       badgeColor: 'text-amber-700 bg-amber-50',
     },
-    { id: 'arsip', label: 'e-Arsip Berkas SK', icon: FileText },
+    {
+      id: 'arsip',
+      label: 'e-Arsip & Purna Tugas',
+      icon: FileText,
+      badge: archivedPurnaMembers.length > 0 ? archivedPurnaMembers.length : undefined,
+      badgeColor: 'text-neutral-700 bg-neutral-100',
+    },
     { id: 'regulasi', label: 'Pustaka Regulasi', icon: BookOpen },
     { id: 'iuran', label: 'Kas & Iuran Anggota', icon: Wallet },
     { id: 'log-aktivitas', label: 'Log Aktivitas Admin', icon: History },

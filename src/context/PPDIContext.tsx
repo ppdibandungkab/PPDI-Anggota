@@ -20,6 +20,7 @@ import {
   ActivityLogEntry,
   AksiLog,
   UserRole,
+  ArchivedPurnaRecord,
 } from '../types/ppdi';
 import { REF_KECAMATAN, REF_DESA, REF_JABATAN } from '../data/bandungWilayah';
 import {
@@ -37,6 +38,8 @@ import {
   getAuthToken,
   setAuthToken,
   clearAuthSessionStorage,
+  isExemptFromPurnaTugas,
+  parseCalendarDateParts,
 } from '../utils/ppdiHelpers';
 import {
   PRIMARY_DEFAULT_PASSWORD,
@@ -79,10 +82,22 @@ interface PPDIContextType {
   currentUser: UserAccount;
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  arsipSubTab: 'sk' | 'purna';
+  setArsipSubTab: (tab: 'sk' | 'purna') => void;
   selectedKecamatanFilter: string;
   setSelectedKecamatanFilter: (kecId: string) => void;
   fullMembers: AnggotaFullDetail[];
   visibleMembers: AnggotaFullDetail[];
+
+  // Pengarsipan Otomatis Anggota Purna Tugas
+  autoArchivePurnaEnabled: boolean;
+  setAutoArchivePurnaEnabled: (enabled: boolean) => void;
+  archivedPurnaMap: Record<string, ArchivedPurnaRecord>;
+  archivedPurnaMembers: AnggotaFullDetail[];
+  isMemberArchivedPurna: (member: AnggotaFullDetail) => boolean;
+  archivePurnaMember: (member: AnggotaFullDetail, mode?: 'manual' | 'otomatis') => Promise<void>;
+  unarchivePurnaMember: (idAnggota: string) => void;
+  runAutoArchivePurnaTugas: () => Promise<number>;
   
   // Pendaftaran (Formulir Induk) & Approval Workflow
   pendaftaranList: PendaftaranPerangkatDesa[];
@@ -255,6 +270,9 @@ const STORAGE_KEYS = {
   MUST_CHANGE_PASS: 'ppdi_must_change_pass_v1',
   USER_SESSION: 'ppdi_user_session_v1',
   LAST_ACTIVITY: 'ppdi_last_activity_at_v1',
+  ARCHIVED_PURNA: 'ppdi_archived_purna_records_v1',
+  UNARCHIVED_PURNA: 'ppdi_unarchived_purna_overrides_v1',
+  AUTO_ARCHIVE_PURNA_ENABLED: 'ppdi_auto_archive_purna_enabled_v1',
 };
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit tidak aktif -> auto-logout
@@ -1739,6 +1757,352 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return visiblePendaftaran.filter((p) => p.status_approval === 'Menunggu').length;
   }, [visiblePendaftaran]);
 
+  // -----------------------------------------------------------------
+  // PENGARSIPAN OTOMATIS ANGGOTA PURNA TUGAS -> MODUL ARSIP
+  // -----------------------------------------------------------------
+  const [arsipSubTab, setArsipSubTab] = useState<'sk' | 'purna'>('sk');
+
+  const [autoArchivePurnaEnabled, setAutoArchivePurnaEnabledState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.AUTO_ARCHIVE_PURNA_ENABLED);
+      if (saved === 'false') return false;
+      return true; // Default aktif agar anggota purna tugas otomatis masuk ke modul Arsip
+    } catch {
+      return true;
+    }
+  });
+
+  const [archivedPurnaMap, setArchivedPurnaMap] = useState<Record<string, ArchivedPurnaRecord>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.ARCHIVED_PURNA);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const [unarchivedOverrideMap, setUnarchivedOverrideMap] = useState<Record<string, true>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.UNARCHIVED_PURNA);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const autoArchiveRunKeyRef = useRef<string>('');
+
+  const setAutoArchivePurnaEnabled = useCallback((enabled: boolean) => {
+    setAutoArchivePurnaEnabledState(enabled);
+    try {
+      localStorage.setItem(STORAGE_KEYS.AUTO_ARCHIVE_PURNA_ENABLED, String(enabled));
+    } catch {}
+  }, []);
+
+  const persistArchivedMaps = useCallback(
+    (
+      nextArchived: Record<string, ArchivedPurnaRecord>,
+      nextUnarchived?: Record<string, true>
+    ) => {
+      try {
+        localStorage.setItem(STORAGE_KEYS.ARCHIVED_PURNA, JSON.stringify(nextArchived));
+        if (nextUnarchived) {
+          localStorage.setItem(STORAGE_KEYS.UNARCHIVED_PURNA, JSON.stringify(nextUnarchived));
+        }
+      } catch {}
+    },
+    []
+  );
+
+  const computeRetireDateYmd = (birthDateStr?: string): string | undefined => {
+    const parts = parseCalendarDateParts(birthDateStr);
+    if (!parts) return undefined;
+    return `${parts.year + 60}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  };
+
+  const isMemberArchivedPurna = useCallback(
+    (member: AnggotaFullDetail): boolean => {
+      const id = String(member.anggota.id_anggota);
+      if (archivedPurnaMap[id]) return true;
+      if (unarchivedOverrideMap[id]) return false;
+      if (isExemptFromPurnaTugas(member.jabatanRef, member.jabatanTerkini?.id_jabatan)) {
+        return false;
+      }
+      if (member.jabatanTerkini?.status_aktif === 'Purna Tugas') {
+        return true;
+      }
+      if (autoArchivePurnaEnabled && member.statusPensiun === 'Sudah Purna Tugas') {
+        return true;
+      }
+      return false;
+    },
+    [archivedPurnaMap, unarchivedOverrideMap, autoArchivePurnaEnabled]
+  );
+
+  const archivedPurnaMembers = useMemo(() => {
+    return visibleMembers
+      .filter((m) => isMemberArchivedPurna(m))
+      .sort((a, b) => {
+        const recA = archivedPurnaMap[String(a.anggota.id_anggota)]?.archived_at || '';
+        const recB = archivedPurnaMap[String(b.anggota.id_anggota)]?.archived_at || '';
+        if (recA !== recB) return recB.localeCompare(recA);
+        return a.anggota.nama_lengkap.localeCompare(b.anggota.nama_lengkap, 'id');
+      });
+  }, [visibleMembers, isMemberArchivedPurna, archivedPurnaMap]);
+
+  const archivePurnaMember = useCallback(
+    async (member: AnggotaFullDetail, mode: 'manual' | 'otomatis' = 'manual') => {
+      const id = String(member.anggota.id_anggota);
+      const nowIso = new Date().toISOString();
+      const record: ArchivedPurnaRecord = {
+        id_anggota: id,
+        archived_at: nowIso,
+        mode,
+        archived_by:
+          mode === 'otomatis'
+            ? 'Sistem Pengarsipan Otomatis'
+            : currentUser?.nama || 'Administrator PPDI',
+        tanggal_purna_tugas: computeRetireDateYmd(member.anggota.tanggal_lahir),
+        alasan:
+          mode === 'otomatis'
+            ? 'Memasuki batas usia purna tugas (60 tahun)'
+            : 'Diproses purna tugas oleh pengurus',
+      };
+
+      setArchivedPurnaMap((prev) => {
+        const next = { ...prev, [id]: record };
+        persistArchivedMaps(next);
+        return next;
+      });
+
+      setUnarchivedOverrideMap((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        try {
+          localStorage.setItem(STORAGE_KEYS.UNARCHIVED_PURNA, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      const needsRiwayatUpdate =
+        member.jabatanTerkini && member.jabatanTerkini.status_aktif !== 'Purna Tugas';
+      const needsKtaUpdate =
+        member.keanggotaan && member.keanggotaan.status_kta !== 'Non-Aktif';
+
+      if (needsRiwayatUpdate && member.jabatanTerkini) {
+        const idRiwayat = member.jabatanTerkini.id_riwayat;
+        setRiwayatList((prev) =>
+          prev.map((r) =>
+            String(r.id_riwayat) === String(idRiwayat) ? { ...r, status_aktif: 'Purna Tugas' } : r
+          )
+        );
+        if (isAuthenticated && currentUser.role !== 'Anggota') {
+          try {
+            await safeFetchJson(`/api/riwayat/${idRiwayat}/status`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status_aktif: 'Purna Tugas' }),
+            });
+          } catch {}
+        }
+      }
+
+      if (needsKtaUpdate) {
+        setKeanggotaanList((prev) =>
+          prev.map((k) =>
+            String(k.id_anggota) === id ? { ...k, status_kta: 'Non-Aktif' } : k
+          )
+        );
+        if (isAuthenticated && currentUser.role !== 'Anggota') {
+          try {
+            await safeFetchJson(`/api/kta/${id}/status`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status_kta: 'Non-Aktif' }),
+            });
+          } catch {}
+        }
+      }
+
+      addActivityLog({
+        aksi: 'EDIT',
+        modul: 'Arsip Purna Tugas',
+        target_id: id,
+        target_nama: member.anggota.nama_lengkap,
+        deskripsi:
+          mode === 'otomatis'
+            ? `Pengarsipan otomatis: ${member.anggota.nama_lengkap} dipindahkan ke modul Arsip Purna Tugas dan dikeluarkan dari notifikasi harian.`
+            : `Mengarsipkan anggota purna tugas ${member.anggota.nama_lengkap} ke modul Arsip.`,
+      });
+    },
+    [currentUser, isAuthenticated, persistArchivedMaps, addActivityLog]
+  );
+
+  const unarchivePurnaMember = useCallback(
+    (idAnggota: string) => {
+      const id = String(idAnggota);
+      const memberRec = anggotaList.find((a) => String(a.id_anggota) === id);
+
+      setArchivedPurnaMap((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        try {
+          localStorage.setItem(STORAGE_KEYS.ARCHIVED_PURNA, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      setUnarchivedOverrideMap((prev) => {
+        const next: Record<string, true> = { ...prev, [id]: true };
+        try {
+          localStorage.setItem(STORAGE_KEYS.UNARCHIVED_PURNA, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      addActivityLog({
+        aksi: 'EDIT',
+        modul: 'Arsip Purna Tugas',
+        target_id: id,
+        target_nama: memberRec?.nama_lengkap || id,
+        deskripsi: `Mengembalikan ${memberRec?.nama_lengkap || id} dari Arsip Purna Tugas ke daftar pemantauan aktif.`,
+      });
+    },
+    [anggotaList, addActivityLog]
+  );
+
+  const runAutoArchivePurnaTugas = useCallback(async (): Promise<number> => {
+    const candidates = fullMembers.filter((m) => {
+      const id = String(m.anggota.id_anggota);
+      if (isExemptFromPurnaTugas(m.jabatanRef, m.jabatanTerkini?.id_jabatan)) return false;
+      if (unarchivedOverrideMap[id]) return false;
+      const isRetired =
+        m.statusPensiun === 'Sudah Purna Tugas' ||
+        m.jabatanTerkini?.status_aktif === 'Purna Tugas';
+      if (!isRetired) return false;
+      return !archivedPurnaMap[id];
+    });
+
+    if (candidates.length === 0) return 0;
+
+    const nowIso = new Date().toISOString();
+    const newRecords: Record<string, ArchivedPurnaRecord> = {};
+    const riwayatIdsToUpdate: Array<string | number> = [];
+    const ktaIdsToUpdate: string[] = [];
+
+    candidates.forEach((m) => {
+      const id = String(m.anggota.id_anggota);
+      newRecords[id] = {
+        id_anggota: id,
+        archived_at: nowIso,
+        mode: 'otomatis',
+        archived_by: 'Sistem Pengarsipan Otomatis',
+        tanggal_purna_tugas: computeRetireDateYmd(m.anggota.tanggal_lahir),
+        alasan: 'Memasuki batas usia purna tugas (60 tahun)',
+      };
+      if (m.jabatanTerkini && m.jabatanTerkini.status_aktif !== 'Purna Tugas') {
+        riwayatIdsToUpdate.push(m.jabatanTerkini.id_riwayat);
+      }
+      if (m.keanggotaan && m.keanggotaan.status_kta !== 'Non-Aktif') {
+        ktaIdsToUpdate.push(id);
+      }
+    });
+
+    setArchivedPurnaMap((prev) => {
+      const next = { ...prev, ...newRecords };
+      persistArchivedMaps(next);
+      return next;
+    });
+
+    if (riwayatIdsToUpdate.length > 0) {
+      const rwSet = new Set(riwayatIdsToUpdate.map(String));
+      setRiwayatList((prev) =>
+        prev.map((r) => (rwSet.has(String(r.id_riwayat)) ? { ...r, status_aktif: 'Purna Tugas' } : r))
+      );
+    }
+
+    if (ktaIdsToUpdate.length > 0) {
+      const ktaSet = new Set(ktaIdsToUpdate);
+      setKeanggotaanList((prev) =>
+        prev.map((k) => (ktaSet.has(String(k.id_anggota)) ? { ...k, status_kta: 'Non-Aktif' } : k))
+      );
+    }
+
+    if (isAuthenticated && currentUser.role !== 'Anggota') {
+      for (const idRw of riwayatIdsToUpdate) {
+        try {
+          await safeFetchJson(`/api/riwayat/${idRw}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status_aktif: 'Purna Tugas' }),
+          });
+        } catch {}
+      }
+      for (const idAng of ktaIdsToUpdate) {
+        try {
+          await safeFetchJson(`/api/kta/${idAng}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status_kta: 'Non-Aktif' }),
+          });
+        } catch {}
+      }
+    }
+
+    addActivityLog({
+      aksi: 'EDIT',
+      modul: 'Arsip Purna Tugas',
+      target_nama: `${candidates.length} Anggota Purna Tugas`,
+      deskripsi: `Pengarsipan otomatis memindahkan ${candidates.length} anggota yang telah masuk masa purna tugas ke modul Arsip dan mengeluarkannya dari notifikasi peringatan harian.`,
+    });
+
+    return candidates.length;
+  }, [
+    fullMembers,
+    archivedPurnaMap,
+    unarchivedOverrideMap,
+    isAuthenticated,
+    currentUser.role,
+    persistArchivedMaps,
+    addActivityLog,
+  ]);
+
+  // Jalankan pengarsipan otomatis saat data anggota termuat & fitur aktif
+  useEffect(() => {
+    if (!isAuthenticated || !autoArchivePurnaEnabled || fullMembers.length === 0) return;
+
+    const pendingIds = fullMembers
+      .filter((m) => {
+        const id = String(m.anggota.id_anggota);
+        if (isExemptFromPurnaTugas(m.jabatanRef, m.jabatanTerkini?.id_jabatan)) return false;
+        if (unarchivedOverrideMap[id] || archivedPurnaMap[id]) return false;
+        return (
+          m.statusPensiun === 'Sudah Purna Tugas' ||
+          m.jabatanTerkini?.status_aktif === 'Purna Tugas'
+        );
+      })
+      .map((m) => String(m.anggota.id_anggota))
+      .sort()
+      .join(',');
+
+    if (!pendingIds || autoArchiveRunKeyRef.current === pendingIds) return;
+    autoArchiveRunKeyRef.current = pendingIds;
+    runAutoArchivePurnaTugas();
+  }, [
+    isAuthenticated,
+    autoArchivePurnaEnabled,
+    fullMembers,
+    archivedPurnaMap,
+    unarchivedOverrideMap,
+    runAutoArchivePurnaTugas,
+  ]);
+
   // Actions fully integrated with MySQL
   const addAnggotaWithJobAndKta = async (
     anggotaData: Omit<Anggota, 'id_anggota' | 'created_at' | 'updated_at'>,
@@ -3056,10 +3420,20 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
       currentUser,
       activeTab,
       setActiveTab,
+      arsipSubTab,
+      setArsipSubTab,
       selectedKecamatanFilter,
       setSelectedKecamatanFilter,
       fullMembers,
       visibleMembers,
+      autoArchivePurnaEnabled,
+      setAutoArchivePurnaEnabled,
+      archivedPurnaMap,
+      archivedPurnaMembers,
+      isMemberArchivedPurna,
+      archivePurnaMember,
+      unarchivePurnaMember,
+      runAutoArchivePurnaTugas,
       pendaftaranList,
       visiblePendaftaran,
       pendingPendaftaranCount,
@@ -3142,9 +3516,18 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
       userList,
       currentUser,
       activeTab,
+      arsipSubTab,
       selectedKecamatanFilter,
       fullMembers,
       visibleMembers,
+      autoArchivePurnaEnabled,
+      setAutoArchivePurnaEnabled,
+      archivedPurnaMap,
+      archivedPurnaMembers,
+      isMemberArchivedPurna,
+      archivePurnaMember,
+      unarchivePurnaMember,
+      runAutoArchivePurnaTugas,
       pendaftaranList,
       visiblePendaftaran,
       pendingPendaftaranCount,

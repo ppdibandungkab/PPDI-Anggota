@@ -9,6 +9,7 @@ import {
 } from '../utils/ppdiHelpers';
 import { exportStatistikWilayahToPDF, WilayahStatRow } from '../utils/pdfWilayahExport';
 import { exportMonthlyReportToPDF } from '../utils/pdfMonthlyReportExport';
+import { exportDashboardDataToCSV } from '../utils/dashboardCsvExport';
 import { AnggotaFullDetail } from '../types/ppdi';
 import {
   Users,
@@ -47,6 +48,9 @@ import {
   Printer,
   Eye,
   EyeOff,
+  FileSpreadsheet,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -65,6 +69,7 @@ import { StatistikWilayahView } from './StatistikWilayahView';
 import { QuickSkVerifyModal } from './QuickSkVerifyModal';
 import { KalenderAcaraSection } from './KalenderAcaraSection';
 import { KecamatanDistributionChart } from './KecamatanDistributionChart';
+import { MemberGrowthChart } from './MemberGrowthChart';
 import {
   DashboardPrintReportDocument,
   DashboardPrintSections,
@@ -125,6 +130,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
     setSelectedKecamatanFilter,
     hasPermission,
     appSettings,
+    isMemberArchivedPurna,
+    archivedPurnaMembers,
   } = usePPDI();
 
   // Regional Filter State for Recharts Data Visualization
@@ -142,6 +149,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
   const [actionToast, setActionToast] = useState<{ title: string; message: string } | null>(null);
   const [isQuickSkModalOpen, setIsQuickSkModalOpen] = useState<boolean>(false);
   const [isPrintPreviewMode, setIsPrintPreviewMode] = useState<boolean>(false);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ppdi_dashboard_dark_mode_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleDarkMode = () => {
+    setIsDarkMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ppdi_dashboard_dark_mode_v1', String(next));
+      } catch {}
+      return next;
+    });
+  };
   const [printSections, setPrintSections] = useState<DashboardPrintSections>({
     ringkasanEksekutif: true,
     rekapWilayah: true,
@@ -255,11 +278,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
   const retirement18MonthsMembers = useMemo(() => {
     return visibleMembers.filter(m => {
       if (isExemptFromPurnaTugas(m.jabatanRef, m.jabatanTerkini?.id_jabatan)) return false;
+      if (isMemberArchivedPurna(m)) return false;
       if (m.statusPensiun === 'Sudah Purna Tugas') return false;
       const totalSisaBulan = getSisaBulanPensiun(m);
       return totalSisaBulan > 0 && totalSisaBulan <= 18;
     }).sort((a, b) => getSisaBulanPensiun(a) - getSisaBulanPensiun(b));
-  }, [visibleMembers]);
+  }, [visibleMembers, isMemberArchivedPurna]);
 
   // Anggota yang mendekati masa pensiun dalam 6 bulan ke depan (Alert Prioritas Tinggi)
   const retirement6MonthsMembers = useMemo(() => {
@@ -633,6 +657,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
     showActionToast('Laporan PDF Siap', `Laporan PDF berhasil diunduh: ${fileName}`);
   };
 
+  // Handler untuk Ekspor Data Dashboard dalam format CSV (siap olah Excel / Spreadsheet)
+  const handleExportDashboardCSV = () => {
+    const fileName = exportDashboardDataToCSV({
+      appName: appSettings?.appName || 'PPDI KABUPATEN BANDUNG',
+      roleScopeLabel,
+      printedBy: currentUser?.nama || 'Administrator PPDI',
+      totalAnggota,
+      anggotaAktifCount,
+      purnaTugasCount,
+      archivedPurnaCount: archivedPurnaMembers.length,
+      ktaAktifCount,
+      ktaPendingCount,
+      ktaPercentage,
+      totalIuranTerkumpul,
+      pendingIuranCount,
+      retirement18MonthsCount: retirement18MonthsMembers.length,
+      retirementKritisCount: retirementBreakdown.kritis.length,
+      retirementSiagaCount: retirementBreakdown.siaga.length,
+      retirementWaspadaCount: retirementBreakdown.waspada.length,
+      totalRegistrasi,
+      pendingApprovalCount,
+      approvedPendaftaranCount,
+      rejectedPendaftaranCount,
+      lakiLakiCount,
+      perempuanCount,
+      pendidikanSummary,
+      wilayahStatRows,
+      jabatanChartData,
+      masaKerjaChartData,
+      members: visibleMembers,
+    });
+    showActionToast(
+      'Ekspor CSV Dashboard Berhasil',
+      `Data statistik dashboard berhasil diunduh ke format CSV (${fileName}) dan siap dibuka di Excel.`
+    );
+  };
+
   // Quick Actions metrics & handlers
   const canCreateAnggota = hasPermission('anggota', 'add');
   const canVerifySk =
@@ -682,7 +743,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
   };
 
   return (
-    <div className={`dashboard-print-root ${isPrintPreviewMode ? 'dashboard-print-preview-mode' : ''}`}>
+    <div
+      className={`dashboard-print-root ${isPrintPreviewMode ? 'dashboard-print-preview-mode' : ''} ${
+        isDarkMode ? 'dashboard-dark-mode' : ''
+      }`}
+    >
       {/* Sticky Print Preview Control Bar (hanya tampil saat mode Print Preview aktif, disembunyikan saat print) */}
       {isPrintPreviewMode && (
         <div className="no-print sticky top-2 z-30 max-w-[210mm] mx-auto bg-[#064E3B] text-white rounded-xl shadow-lg border border-emerald-800 overflow-hidden">
@@ -774,6 +839,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={isDarkMode}
+            onClick={handleToggleDarkMode}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+              isDarkMode
+                ? 'bg-neutral-800 hover:bg-neutral-700 text-amber-300 border-neutral-600'
+                : 'bg-neutral-900 hover:bg-neutral-800 text-amber-300 border-neutral-900'
+            }`}
+            title={
+              isDarkMode
+                ? 'Kembali ke Mode Terang Dashboard'
+                : 'Aktifkan Mode Malam (Dark Mode) khusus Dashboard'
+            }
+          >
+            {isDarkMode ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-300" />
+                <span>Mode Terang</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-amber-300" />
+                <span>Dark Mode</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={handleTriggerDashboardPrint}
             className="px-3.5 py-1.5 text-xs font-bold text-neutral-900 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
             title="Cetak & Unduh Ringkasan Statistik Keanggotaan Dashboard ke PDF (window.print)"
@@ -790,6 +882,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
           >
             <Eye className="w-3.5 h-3.5 text-amber-700" />
             <span>Print Preview</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportDashboardCSV}
+            className="px-3 py-1.5 text-xs font-bold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+            title="Ekspor ringkasan statistik KPI, wilayah, tren bulanan, jabatan & demografi ke file CSV (Excel)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#064E3B]" />
+            <span>Ekspor Data Dashboard (CSV)</span>
           </button>
           <button
             type="button"
@@ -1397,6 +1498,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
           </div>
         </div>
       </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* GRAFIK TREN PERTUMBUHAN ANGGOTA BARU PER BULAN (RECHARTS)     */}
+      {/* ------------------------------------------------------------- */}
+      <MemberGrowthChart members={visibleMembers} />
 
       {/* ------------------------------------------------------------- */}
       {/* GRAFIK BATANG DISTRIBUSI ANGGOTA PER KECAMATAN (RECHARTS)     */}

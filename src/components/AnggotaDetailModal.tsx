@@ -2414,35 +2414,7 @@ export const AnggotaDetailModal: React.FC<AnggotaDetailModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3 border-t border-neutral-200 flex justify-between items-center bg-neutral-50 rounded-b-xl gap-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={handleOpenKtaPrintMode}
-              className="px-3.5 py-1.5 text-xs font-bold text-amber-950 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Cetak KTA</span>
-            </button>
-            <button
-              onClick={handleDownloadPDF}
-              disabled={isExportingPDF}
-              className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 border border-emerald-800 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-            >
-              {isExportingPDF ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />
-              ) : (
-                <FileText className="w-3.5 h-3.5 text-amber-300" />
-              )}
-              <span>{isExportingPDF ? 'Mencetak PDF...' : 'Cetak PDF Profil Resmi'}</span>
-            </button>
-            <button
-              onClick={handleOpenQrGenerator}
-              className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Generate QR Kontak</span>
-            </button>
-          </div>
+          
           <button
             onClick={onClose}
             className="px-4 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-200 hover:bg-neutral-300 rounded-lg cursor-pointer"

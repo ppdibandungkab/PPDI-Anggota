@@ -126,6 +126,15 @@ export interface AnggotaFullDetail {
   totalIuranLunas: number;
 }
 
+export interface ArchivedPurnaRecord {
+  id_anggota: string;
+  archived_at: string; // ISO timestamp
+  mode: 'otomatis' | 'manual';
+  archived_by: string;
+  tanggal_purna_tugas?: string;
+  alasan?: string;
+}
+
 export interface PendaftaranPerangkatDesa {
   id_pendaftaran: number;
   nik: string;
