@@ -6,6 +6,7 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
 import { AnggotaListView } from './components/AnggotaListView';
+import { JabatanVerificationView } from './components/JabatanVerificationView';
 import { EKTAView } from './components/EKTAView';
 import { RetirementAlertView } from './components/RetirementAlertView';
 import { ArsipSKView } from './components/ArsipSKView';
@@ -223,7 +224,13 @@ const MainAppContent: React.FC = () => {
 
         {/* Content Viewport */}
         <main className={`flex-1 p-3 sm:p-6 lg:p-8 min-w-0 overflow-x-hidden print:p-0 print:overflow-visible ${!isSidebarPinned ? 'md:pl-9 print:pl-0' : ''}`}>
-          {activeTab === 'dashboard' && <DashboardView onOpenAddModal={handleOpenAddModal} />}
+          {activeTab === 'dashboard' && (
+            <DashboardView
+              onOpenAddModal={handleOpenAddModal}
+              onOpenDetailModal={handleOpenDetailModal}
+              onOpenEditModal={handleOpenEditModal}
+            />
+          )}
           {activeTab === 'pendaftaran' && (
             <PendaftaranApprovalView onOpenPublicForm={() => setIsRegistrationModalOpen(true)} />
           )}
@@ -241,6 +248,12 @@ const MainAppContent: React.FC = () => {
                 isRegistrationModalOpen ||
                 isChangePasswordModalOpen
               }
+            />
+          )}
+          {activeTab === 'verifikasi-jabatan' && (
+            <JabatanVerificationView
+              onOpenDetailModal={handleOpenDetailModal}
+              onOpenEditModal={handleOpenEditModal}
             />
           )}
           {activeTab === 'ekta' && (

@@ -10,6 +10,7 @@ import {
 import { exportStatistikWilayahToPDF, WilayahStatRow } from '../utils/pdfWilayahExport';
 import { exportMonthlyReportToPDF } from '../utils/pdfMonthlyReportExport';
 import { exportDashboardDataToCSV } from '../utils/dashboardCsvExport';
+import { analyzeDesaJabatanOccupancy } from '../utils/jabatanVerification';
 import { AnggotaFullDetail } from '../types/ppdi';
 import {
   Users,
@@ -51,6 +52,7 @@ import {
   FileSpreadsheet,
   Moon,
   Sun,
+  UserCheck,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -67,6 +69,7 @@ import {
 } from 'recharts';
 import { StatistikWilayahView } from './StatistikWilayahView';
 import { QuickSkVerifyModal } from './QuickSkVerifyModal';
+import { QuickJabatanVerifyModal } from './QuickJabatanVerifyModal';
 import { KalenderAcaraSection } from './KalenderAcaraSection';
 import { KecamatanDistributionChart } from './KecamatanDistributionChart';
 import { MemberGrowthChart } from './MemberGrowthChart';
@@ -98,6 +101,8 @@ const CustomChartTooltip = ({ active, payload, label }: any) => {
 
 interface DashboardViewProps {
   onOpenAddModal?: () => void;
+  onOpenDetailModal?: (member: AnggotaFullDetail) => void;
+  onOpenEditModal?: (member: AnggotaFullDetail) => void;
 }
 
 const NAMA_BULAN_OPTIONS = [
@@ -115,7 +120,11 @@ const NAMA_BULAN_OPTIONS = [
   { value: 12, label: 'Desember' },
 ];
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  onOpenAddModal,
+  onOpenDetailModal,
+  onOpenEditModal,
+}) => {
   const {
     visibleMembers,
     fullMembers,
@@ -127,6 +136,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
     iuranList,
     activityLogs,
     setActiveTab,
+    selectedKecamatanFilter,
     setSelectedKecamatanFilter,
     hasPermission,
     appSettings,
@@ -148,6 +158,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
   const [hasTriggeredAuto6MonthToast, setHasTriggeredAuto6MonthToast] = useState<boolean>(false);
   const [actionToast, setActionToast] = useState<{ title: string; message: string } | null>(null);
   const [isQuickSkModalOpen, setIsQuickSkModalOpen] = useState<boolean>(false);
+  const [isQuickJabatanModalOpen, setIsQuickJabatanModalOpen] = useState<boolean>(false);
   const [isPrintPreviewMode, setIsPrintPreviewMode] = useState<boolean>(false);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
@@ -713,6 +724,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
 
   const totalPendingSkTasks = pendingApprovalCount + missingSkUploadCount;
 
+  const canVerifyJabatan =
+    hasPermission('verifikasi-jabatan', 'view') ||
+    hasPermission('anggota', 'view');
+
+  const jabatanAuditSummary = useMemo(() => {
+    return analyzeDesaJabatanOccupancy({
+      members: visibleMembers,
+      desaList,
+      kecamatanList,
+      currentUser,
+      selectedKecamatanFilter,
+      isMemberArchivedPurna,
+    }).summary;
+  }, [
+    visibleMembers,
+    desaList,
+    kecamatanList,
+    currentUser,
+    selectedKecamatanFilter,
+    isMemberArchivedPurna,
+  ]);
+
   const availableReportYears = useMemo(() => {
     const curr = new Date().getFullYear();
     const years = new Set<number>([curr - 1, curr, curr + 1]);
@@ -966,7 +999,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
                 </span>
               </div>
               <p className="text-xs text-neutral-500 mt-0.5">
-                Buat anggota baru, verifikasi berkas SK, atau unduh laporan bulanan langsung tanpa meninggalkan Dashboard.
+                Buat anggota baru, verifikasi berkas SK, verifikasi jabatan aktif per desa, atau unduh laporan bulanan langsung dari Dashboard.
               </p>
             </div>
           </div>
@@ -975,7 +1008,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {/* Action 1: Buat Anggota Baru */}
           <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/75 via-white to-white p-3.5 flex flex-col justify-between gap-3 hover:border-emerald-300 transition-colors">
             <div className="flex items-start gap-3">
@@ -1049,7 +1082,48 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
             </button>
           </div>
 
-          {/* Action 3: Unduh Laporan Bulanan */}
+          {/* Action 3: Verifikasi Jabatan Desa */}
+          <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50/75 via-white to-white p-3.5 flex flex-col justify-between gap-3 hover:border-blue-300 transition-colors">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 border border-blue-200 flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-xs sm:text-[13px] font-bold text-neutral-900">
+                    Verifikasi Jabatan Desa
+                  </h3>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tabular-nums ${
+                      jabatanAuditSummary.konflikCount > 0
+                        ? 'bg-red-100 text-red-800 border border-red-200'
+                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    }`}
+                  >
+                    {jabatanAuditSummary.konflikCount > 0
+                      ? `${jabatanAuditSummary.konflikCount} Desa Konflik`
+                      : `${jabatanAuditSummary.lengkapCount}/${jabatanAuditSummary.totalDesa} Lengkap`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-600 mt-1 leading-relaxed">
+                  Audit 8 jabatan tunggal (maks. 1/desa) &amp; multi-personel (Kadus &amp; Staf) pada{' '}
+                  <strong className="font-mono">{jabatanAuditSummary.totalDesa}</strong> desa.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsQuickJabatanModalOpen(true)}
+              disabled={!canVerifyJabatan}
+              title="Buka analisis & verifikasi pengisian jabatan aktif di setiap desa"
+              className="w-full py-2 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-neutral-200 disabled:text-neutral-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Verifikasi Jabatan</span>
+            </button>
+          </div>
+
+          {/* Action 4: Unduh Laporan Bulanan */}
           <div className="rounded-xl border border-neutral-200 bg-gradient-to-br from-neutral-50 via-white to-white p-3.5 flex flex-col justify-between gap-3 hover:border-emerald-300 transition-colors">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-xl bg-neutral-900 text-amber-300 flex items-center justify-center shrink-0">
@@ -2034,6 +2108,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAddModal }) 
         onClose={() => setIsQuickSkModalOpen(false)}
         onNotify={(msg) => showActionToast('Verifikasi SK Diperbarui', msg)}
       />
+      </div>
+
+      {/* Modal Analisis & Verifikasi Jabatan Aktif Per Desa (di luar container dark-mode screen agar kontras modal tetap bersih) */}
+      <div className="no-print">
+        <QuickJabatanVerifyModal
+          isOpen={isQuickJabatanModalOpen}
+          onClose={() => setIsQuickJabatanModalOpen(false)}
+          onOpenFullView={() => setActiveTab('verifikasi-jabatan')}
+          onOpenDetailModal={onOpenDetailModal}
+          onOpenEditModal={onOpenEditModal}
+          onNotify={(msg) => showActionToast('Verifikasi Jabatan Desa', msg)}
+        />
       </div>
 
       {/* ============================================================= */}

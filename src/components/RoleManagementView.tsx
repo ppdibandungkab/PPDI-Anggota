@@ -7,6 +7,7 @@ const MODULE_LABELS: Record<string, string> = {
   dashboard: 'Dashboard & Statistik',
   pendaftaran: 'Registrasi & Approval',
   anggota: 'Data Induk Anggota',
+  'verifikasi-jabatan': 'Verifikasi Jabatan Desa',
   ekta: 'E-KTA Digital & Cetak',
   pensiun: 'Peringatan Purna Tugas',
   arsip: 'e-Arsip Berkas SK',

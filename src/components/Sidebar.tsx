@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
 import { DEFAULT_ROLE_PERMISSIONS } from '../types/ppdi';
 import { isExemptFromPurnaTugas } from '../utils/ppdiHelpers';
+import { analyzeDesaJabatanOccupancy } from '../utils/jabatanVerification';
 import {
   LayoutDashboard,
   Users,
@@ -51,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     selectedKecamatanFilter,
     setSelectedKecamatanFilter,
     kecamatanList,
+    desaList,
     fullMembers,
     visibleMembers,
     pendaftaranList,
@@ -146,6 +148,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     (p) => p.status_approval === 'Menunggu'
   ).length;
 
+  // Count villages with duplicate active single-seat positions
+  const jabatanConflictDesaCount = React.useMemo(() => {
+    return analyzeDesaJabatanOccupancy({
+      members: visibleMembers,
+      desaList,
+      kecamatanList,
+      currentUser,
+      selectedKecamatanFilter,
+      isMemberArchivedPurna,
+    }).summary.konflikCount;
+  }, [
+    visibleMembers,
+    desaList,
+    kecamatanList,
+    currentUser,
+    selectedKecamatanFilter,
+    isMemberArchivedPurna,
+  ]);
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard & Statistik', icon: LayoutDashboard },
     {
@@ -156,6 +177,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badgeColor: 'text-amber-900 bg-amber-200/90 font-bold',
     },
     { id: 'anggota', label: 'Data Induk Anggota', icon: Users, badge: visibleMembers.length },
+    {
+      id: 'verifikasi-jabatan',
+      label: 'Verifikasi Jabatan Desa',
+      icon: UserCheck,
+      badge: jabatanConflictDesaCount > 0 ? jabatanConflictDesaCount : undefined,
+      badgeColor: 'text-red-800 bg-red-100 border border-red-200 font-bold',
+    },
     { id: 'ekta', label: 'E-KTA Digital & Cetak', icon: CreditCard },
     {
       id: 'pensiun',
