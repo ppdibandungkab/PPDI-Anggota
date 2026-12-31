@@ -300,7 +300,7 @@ export const SendSekdesPurnaModal: React.FC<SendSekdesPurnaModalProps> = ({
 
     lines.push('');
     lines.push(
-      'Mohon koordinasi bersama Kepala Desa dan Pengurus PPDI setempat untuk memverifikasi kelengkapan administrasi purna tugas, SK Pemberhentian, serta perencanaan penataan formasi perangkat desa.'
+      'Mohon koordinasi bersama Kepala Desa dan Pengurus PPDI setempat untuk memverifikasi kelengkapan administrasi purna tugas, Pengusulan Rekomendasi Pemberhentian Kepada Bupati melalui Camat, perencanaan penataan formasi perangkat desa, serta *mempersiapkan Anggaran Purna Tugas di tahun berjalan*'
     );
     lines.push('');
     lines.push('Terima kasih atas perhatian dan kerja samanya.');
