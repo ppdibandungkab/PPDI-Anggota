@@ -3,6 +3,7 @@ import { usePPDI } from '../context/PPDIContext';
 import {
   formatRupiah,
   formatDateIndo,
+  calculateAgeAndRetirement,
   dispatchWhatsAppNotification,
   isFonnteWebhookActive,
   isExemptFromPurnaTugas,
@@ -292,8 +293,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (isMemberArchivedPurna(m)) return false;
       if (m.statusPensiun === 'Sudah Purna Tugas') return false;
       const totalSisaBulan = getSisaBulanPensiun(m);
-      return totalSisaBulan > 0 && totalSisaBulan <= 18;
-    }).sort((a, b) => getSisaBulanPensiun(a) - getSisaBulanPensiun(b));
+      return totalSisaBulan >= 0 && totalSisaBulan <= 18;
+    }).sort((a, b) => {
+      const diff = getSisaBulanPensiun(a) - getSisaBulanPensiun(b);
+      if (diff !== 0) return diff;
+      return (
+        calculateAgeAndRetirement(a.anggota.tanggal_lahir).sisaHari -
+        calculateAgeAndRetirement(b.anggota.tanggal_lahir).sisaHari
+      );
+    });
   }, [visibleMembers, isMemberArchivedPurna]);
 
   // Anggota yang mendekati masa pensiun dalam 6 bulan ke depan (Alert Prioritas Tinggi)
@@ -1267,13 +1275,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="pt-2.5 border-t border-red-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
               {retirement6MonthsMembers.map((m) => {
                 const sisaBulan = getSisaBulanPensiun(m);
-                const tglPurnaIso = m.anggota.tanggal_lahir
-                  ? new Date(
-                      new Date(m.anggota.tanggal_lahir).setFullYear(
-                        new Date(m.anggota.tanggal_lahir).getFullYear() + 60
-                      )
-                    ).toISOString()
-                  : undefined;
+                const retireInfo = calculateAgeAndRetirement(m.anggota.tanggal_lahir);
+                const tglPurnaIso =
+                  retireInfo.tanggalPurnaTugas !== '-' ? retireInfo.tanggalPurnaTugas : undefined;
+                const sisaBadgeText =
+                  sisaBulan > 0
+                    ? `Sisa ${sisaBulan} Bln`
+                    : retireInfo.sisaHari > 0
+                    ? `Sisa ${retireInfo.sisaHari} Hr`
+                    : '< 1 Bln';
 
                 return (
                   <div
@@ -1286,7 +1296,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {m.anggota.nama_lengkap}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-red-600 text-white font-mono text-[10px] font-bold shrink-0">
-                          Sisa {sisaBulan} Bln
+                          {sisaBadgeText}
                         </span>
                       </div>
                       <div className="text-xs text-neutral-600 mt-1 flex items-center gap-1.5">
@@ -1430,6 +1440,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
                 {filteredRetirementNotifList.map((m) => {
                   const sisaTotalBulan = getSisaBulanPensiun(m);
+                  const retireInfo = calculateAgeAndRetirement(m.anggota.tanggal_lahir);
+                  const tglPurnaLabel =
+                    retireInfo.tanggalPurnaTugas !== '-' ? retireInfo.tanggalPurnaTugas : undefined;
+                  const sisaBadgeLabel =
+                    sisaTotalBulan > 0
+                      ? `${sisaTotalBulan} Bln Lagi`
+                      : retireInfo.sisaHari > 0
+                      ? `${retireInfo.sisaHari} Hari Lagi`
+                      : '< 1 Bln Lagi';
                   const isKritis = sisaTotalBulan <= 6;
                   const isSiaga = sisaTotalBulan > 6 && sisaTotalBulan <= 12;
 
@@ -1456,7 +1475,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 : 'bg-blue-100 text-blue-900 border border-blue-200'
                             }`}
                           >
-                            {sisaTotalBulan} Bln Lagi
+                            {sisaBadgeLabel}
                           </span>
                         </div>
                         <div className="text-xs text-neutral-600 mt-1 flex items-center gap-1.5 font-medium">
@@ -1472,7 +1491,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
 
                       <div className="mt-2.5 pt-2 border-t border-neutral-200/60 flex items-center justify-between text-[11px] text-neutral-600 font-mono">
-                        <span>Purna: {formatDateIndo(m.anggota.tanggal_lahir ? new Date(new Date(m.anggota.tanggal_lahir).setFullYear(new Date(m.anggota.tanggal_lahir).getFullYear() + 60)).toISOString() : undefined)}</span>
+                        <span>Purna: {formatDateIndo(tglPurnaLabel)}</span>
                         {m.anggota.no_hp_wa && (
                           <button
                             type="button"
@@ -1482,7 +1501,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 idAnggota: m.anggota.id_anggota,
                                 phone: m.anggota.no_hp_wa,
                                 name: m.anggota.nama_lengkap,
-                                message: `Halo ${m.anggota.nama_lengkap}, pemberitahuan resmi PPDI Kab. Bandung mengenai persiapan berkas purna tugas (${sisaTotalBulan} bulan ke depan).`,
+                                message: `Halo ${m.anggota.nama_lengkap}, pemberitahuan resmi PPDI Kab. Bandung mengenai persiapan berkas purna tugas (${sisaTotalBulan > 0 ? `${sisaTotalBulan} bulan` : `${retireInfo.sisaHari} hari`} ke depan).`,
                               })
                             }
                             className="text-emerald-700 font-bold hover:underline flex items-center gap-1 font-sans cursor-pointer disabled:opacity-50"

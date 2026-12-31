@@ -1,8 +1,25 @@
 import { Anggota, RiwayatJabatan, KeanggotaanPPDI, RefDesa, RefKecamatan, RefJabatan, AnggotaFullDetail, IuranAnggota, WhatsAppSettings } from '../types/ppdi';
 import { generateKtaShortUrl } from './qrCrypto';
 
-// Reference date for 2026-10-14 (local calendar date, avoiding UTC midnight shift)
-const TODAY = new Date(2026, 9, 14);
+/**
+ * Returns today's local calendar date at 00:00:00 (avoids UTC midnight shift).
+ */
+export function getTodayLocalDate(): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/**
+ * Formats a calendar date in long Indonesian format (e.g. "30 Desember 2026").
+ */
+export function formatReferenceDateIndo(date?: Date): string {
+  const target = date ?? getTodayLocalDate();
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(target);
+}
 
 /**
  * Parses a calendar date string (e.g. 'YYYY-MM-DD', 'YYYY-MM-DDTHH:mm:ss', 'DD/MM/YYYY')
@@ -46,10 +63,14 @@ export function parseCalendarDateParts(
   return null;
 }
 
-export function calculateAgeAndRetirement(birthDateStr: string): {
+export function calculateAgeAndRetirement(
+  birthDateStr: string,
+  referenceDate?: Date
+): {
   usia: number;
   sisaTahun: number;
   sisaBulan: number;
+  sisaHari: number;
   statusPensiun: 'Aman' | 'Waspada (<2 Thn)' | 'Siaga (<1 Thn)' | 'Kritis (<6 Bln)' | 'Sudah Purna Tugas';
   tanggalPurnaTugas: string;
 } {
@@ -59,40 +80,54 @@ export function calculateAgeAndRetirement(birthDateStr: string): {
       usia: 0,
       sisaTahun: 60,
       sisaBulan: 720,
+      sisaHari: 9999,
       statusPensiun: 'Aman',
       tanggalPurnaTugas: '-',
     };
   }
+
+  const today = referenceDate
+    ? new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate())
+    : getTodayLocalDate();
 
   const birthDate = new Date(parts.year, parts.month - 1, parts.day);
   // Usia pensiun perangkat desa sesuai regulasi UU Desa adalah 60 tahun
   const retirementYear = parts.year + 60;
   const retirementDate = new Date(retirementYear, parts.month - 1, parts.day);
 
-  // Age calculation
-  let age = TODAY.getFullYear() - birthDate.getFullYear();
-  const m = TODAY.getMonth() - birthDate.getMonth();
-  if (m < 0 || (m === 0 && TODAY.getDate() < birthDate.getDate())) {
+  // Age calculation based on realtime local date
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const m = today.getMonth() - birthDate.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
     age--;
   }
 
-  // Difference in months to retirement
-  const totalMonthsDiff =
-    (retirementDate.getFullYear() - TODAY.getFullYear()) * 12 +
-    (retirementDate.getMonth() - TODAY.getMonth());
+  // Exact day difference (rounded to handle DST 23h/25h days cleanly)
+  const diffMs = retirementDate.getTime() - today.getTime();
+  const rawDaysDiff = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  const sisaHari = Math.max(0, rawDaysDiff);
 
-  const sisaTahun = Math.max(0, Math.floor(totalMonthsDiff / 12));
-  const sisaBulan = Math.max(0, totalMonthsDiff);
+  // Exact month difference accounting for day-of-month
+  let totalMonthsDiff =
+    (retirementDate.getFullYear() - today.getFullYear()) * 12 +
+    (retirementDate.getMonth() - today.getMonth());
+  if (retirementDate.getDate() < today.getDate()) {
+    totalMonthsDiff--;
+  }
+
+  const isRetired = today.getTime() >= retirementDate.getTime();
+  const sisaBulan = isRetired ? 0 : Math.max(0, totalMonthsDiff);
+  const sisaTahun = isRetired ? 0 : Math.floor(sisaBulan / 12);
 
   let statusPensiun: 'Aman' | 'Waspada (<2 Thn)' | 'Siaga (<1 Thn)' | 'Kritis (<6 Bln)' | 'Sudah Purna Tugas';
 
-  if (TODAY >= retirementDate || totalMonthsDiff <= 0) {
+  if (isRetired) {
     statusPensiun = 'Sudah Purna Tugas';
-  } else if (totalMonthsDiff <= 6) {
+  } else if (sisaBulan <= 6) {
     statusPensiun = 'Kritis (<6 Bln)';
-  } else if (totalMonthsDiff <= 12) {
+  } else if (sisaBulan <= 12) {
     statusPensiun = 'Siaga (<1 Thn)';
-  } else if (totalMonthsDiff <= 24) {
+  } else if (sisaBulan <= 24) {
     statusPensiun = 'Waspada (<2 Thn)';
   } else {
     statusPensiun = 'Aman';
@@ -104,6 +139,7 @@ export function calculateAgeAndRetirement(birthDateStr: string): {
     usia: Math.max(0, age),
     sisaTahun,
     sisaBulan,
+    sisaHari,
     statusPensiun,
     tanggalPurnaTugas,
   };

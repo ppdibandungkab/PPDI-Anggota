@@ -4,6 +4,7 @@ import { usePPDI } from '../context/PPDIContext';
 import { AnggotaFullDetail, StatusAktifJabatan, StatusKTA } from '../types/ppdi';
 import {
   formatDateIndo,
+  calculateAgeAndRetirement,
   formatRupiah,
   formatNIPDDisplay,
   safeFetchJson,
@@ -1502,8 +1503,19 @@ export const AnggotaDetailModal: React.FC<AnggotaDetailModalProps> = ({
                               {member.statusPensiun}
                             </span>
                           </div>
-                          <div className="text-[11px] text-neutral-500">
-                            Sisa masa jabatan: {member.sisaMasaPensiunTahun} tahun {member.sisaMasaPensiunBulan % 12} bulan
+                          <div className="text-[11px] text-neutral-500 tabular-nums">
+                            {(() => {
+                              if (member.statusPensiun === 'Sudah Purna Tugas') {
+                                return 'Sudah memasuki masa purna tugas (≥ 60 tahun)';
+                              }
+                              const thn = member.sisaMasaPensiunTahun;
+                              const bln = member.sisaMasaPensiunBulan % 12;
+                              const { sisaHari } = calculateAgeAndRetirement(member.anggota.tanggal_lahir);
+                              if (thn <= 0 && bln <= 0) {
+                                return `Sisa masa jabatan: ${sisaHari > 0 ? `${sisaHari} hari lagi` : 'kurang dari 1 bulan'}`;
+                              }
+                              return `Sisa masa jabatan: ${thn} tahun ${bln} bulan${sisaHari > 0 ? ` (${sisaHari.toLocaleString('id-ID')} hari)` : ''}`;
+                            })()}
                           </div>
                         </>
                       );

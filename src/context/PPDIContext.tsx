@@ -1695,6 +1695,28 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem(STORAGE_KEYS.ACTIVITY_LOGS);
   }, []);
 
+  // Realtime local date key so age & remaining tenure automatically refresh across midnight
+  const [currentDateKey, setCurrentDateKey] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  });
+
+  useEffect(() => {
+    const checkDateRollover = () => {
+      const now = new Date();
+      const nextKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      setCurrentDateKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    const intervalId = window.setInterval(checkDateRollover, 60000);
+    window.addEventListener('focus', checkDateRollover);
+    document.addEventListener('visibilitychange', checkDateRollover);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', checkDateRollover);
+      document.removeEventListener('visibilitychange', checkDateRollover);
+    };
+  }, []);
+
   // Computed full details for all members
   const fullMembers = useMemo(() => {
     return anggotaList.map((ang) =>
@@ -1708,7 +1730,7 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
         iuranList
       )
     );
-  }, [anggotaList, riwayatList, keanggotaanList, desaList, kecamatanList, jabatanList, iuranList]);
+  }, [anggotaList, riwayatList, keanggotaanList, desaList, kecamatanList, jabatanList, iuranList, currentDateKey]);
 
   // Filtered members based on role & active kecamatan selector
   const visibleMembers = useMemo(() => {

@@ -3,6 +3,8 @@ import { usePPDI } from '../context/PPDIContext';
 import { AnggotaFullDetail } from '../types/ppdi';
 import {
   formatDateIndo,
+  formatReferenceDateIndo,
+  getTodayLocalDate,
   dispatchWhatsAppNotification,
   isFonnteWebhookActive,
   formatPhoneForWhatsApp,
@@ -99,6 +101,22 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
     text: string;
     waMeUrl?: string;
   } | null>(null);
+  const [todayLabel, setTodayLabel] = useState<string>(() => formatReferenceDateIndo());
+
+  useEffect(() => {
+    const syncTodayLabel = () => {
+      const next = formatReferenceDateIndo(getTodayLocalDate());
+      setTodayLabel((prev) => (prev === next ? prev : next));
+    };
+    const intervalId = window.setInterval(syncTodayLabel, 60000);
+    window.addEventListener('focus', syncTodayLabel);
+    document.addEventListener('visibilitychange', syncTodayLabel);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncTodayLabel);
+      document.removeEventListener('visibilitychange', syncTodayLabel);
+    };
+  }, []);
 
   // Auto-notify 3 months before retirement states
   const [autoNotifyEnabled, setAutoNotifyEnabled] = useState<boolean>(() => {
@@ -359,6 +377,13 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
       const sisaTahun = m.sisaMasaPensiunTahun;
       const sisaBulanMod = m.sisaMasaPensiunBulan % 12;
 
+      const sisaWaktuEfektifText =
+        m.sisaMasaPensiunBulan > 0
+          ? `*${m.sisaMasaPensiunBulan} Bulan* (${sisaHari > 0 ? `±${sisaHari} hari` : 'segera'})`
+          : sisaHari > 0
+          ? `*${sisaHari} Hari*`
+          : '*Segera*';
+
       if (is3Months) {
         return `*NOTIFIKASI OTOMATIS H-3 BULAN MASA PURNA TUGAS*
 PPDI KABUPATEN BANDUNG
@@ -371,16 +396,18 @@ Jabatan: ${m.jabatanRef?.nama_jabatan || 'Perangkat Desa'} — Desa ${m.desa?.na
 Berdasarkan regulasi batas usia pensiun perangkat desa (60 tahun / UU Desa) dan data kepegawaian PPDI Kab. Bandung, masa bakti Anda akan segera berakhir dalam waktu kurang dari 3 bulan:
 - Tanggal Lahir: ${formatDateIndo(m.anggota.tanggal_lahir)}
 - Estimasi Berakhir Masa Bakti: *${formatDateIndo(tanggalPurnaTugas)}*
-- Sisa Waktu Efektif: *${m.sisaMasaPensiunBulan} Bulan* (${sisaHari > 0 ? `±${sisaHari} hari` : 'segera'})
+- Sisa Waktu Efektif: ${sisaWaktuEfektifText}
 
 Mohon untuk segera menyiapkan berkas administrasi purna tugas, SK Pemberhentian, serta melakukan koordinasi serah terima tugas dengan Kepala Desa, BPD, dan Pengurus PPDI setempat.
 
 Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
       }
 
-      const isAlreadyRetired = m.statusPensiun === 'Sudah Purna Tugas' || m.sisaMasaPensiunBulan <= 0;
+      const isAlreadyRetired = m.statusPensiun === 'Sudah Purna Tugas';
       const statusDetailText = isAlreadyRetired
         ? 'Sudah Purna Tugas (Genap 60 Tahun)'
+        : m.sisaMasaPensiunBulan <= 0 && sisaHari > 0
+        ? `${m.statusPensiun} (Sisa ${sisaHari} hari)`
         : `${m.statusPensiun} (Sisa ${sisaTahun} thn ${sisaBulanMod} bln)`;
 
       return `*PEMBERITAHUAN MASA PURNA TUGAS PERANGKAT DESA*
@@ -680,7 +707,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
         },
         notifiedMap,
         printedBy: currentUser?.nama || 'Administrator PPDI',
-        referenceDateLabel: '14 Oktober 2026',
+        referenceDateLabel: formatReferenceDateIndo(),
       };
 
       const filename =
@@ -1434,7 +1461,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Kalkulasi per: <strong className="text-neutral-700 font-sans">14 Oktober 2026</strong>
+              Kalkulasi per: <strong className="text-neutral-700 font-sans">{todayLabel}</strong>
             </span>
           </div>
         </div>
@@ -1522,11 +1549,27 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                       <td className="py-3 px-4">
                         {m.statusPensiun === 'Sudah Purna Tugas' ? (
                           <span className="text-neutral-500 font-medium">Genap 60 Tahun</span>
-                        ) : (
-                          <span className="font-semibold text-amber-900 tabular-nums">
-                            {m.sisaMasaPensiunTahun} Tahun {m.sisaMasaPensiunBulan % 12} Bulan
-                          </span>
-                        )}
+                        ) : (() => {
+                          const { sisaHari } = getRetirementDeadlineInfo(m.anggota.tanggal_lahir);
+                          const thn = m.sisaMasaPensiunTahun;
+                          const bln = m.sisaMasaPensiunBulan % 12;
+                          return (
+                            <div className="space-y-0.5">
+                              <span className="font-semibold text-amber-900 tabular-nums">
+                                {thn <= 0 && bln <= 0
+                                  ? sisaHari > 0
+                                    ? `${sisaHari} Hari Lagi`
+                                    : 'Kurang dari 1 Bulan'
+                                  : `${thn} Tahun ${bln} Bulan`}
+                              </span>
+                              {sisaHari > 0 && (thn > 0 || bln > 0) && (
+                                <div className="text-[10px] font-mono text-neutral-500 tabular-nums">
+                                  ({sisaHari.toLocaleString('id-ID')} hari lagi)
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3 px-4 text-center space-y-1">

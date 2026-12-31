@@ -1,7 +1,12 @@
 import ExcelJS from 'exceljs';
 import jsPDF from 'jspdf';
 import { AnggotaFullDetail } from '../types/ppdi';
-import { formatDateIndo, parseCalendarDateParts } from './ppdiHelpers';
+import {
+  formatDateIndo,
+  formatReferenceDateIndo,
+  getTodayLocalDate,
+  parseCalendarDateParts,
+} from './ppdiHelpers';
 
 export interface RetirementCategorySummary {
   h3bulan: number;
@@ -22,8 +27,6 @@ export interface ExportPurnaTugasParams {
   referenceDateLabel?: string;
 }
 
-const REFERENCE_DATE_LOCAL = new Date(2026, 9, 14); // 2026-10-14
-
 export function computeRetirementDeadline(birthDateStr?: string): {
   tanggalPurnaTugas: string;
   sisaHari: number;
@@ -32,9 +35,10 @@ export function computeRetirementDeadline(birthDateStr?: string): {
   if (!parts) {
     return { tanggalPurnaTugas: '-', sisaHari: 9999 };
   }
+  const todayLocal = getTodayLocalDate();
   const retireDate = new Date(parts.year + 60, parts.month - 1, parts.day);
-  const diffMs = retireDate.getTime() - REFERENCE_DATE_LOCAL.getTime();
-  const sisaHari = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const diffMs = retireDate.getTime() - todayLocal.getTime();
+  const sisaHari = Math.round(diffMs / (1000 * 60 * 60 * 24));
   const tanggalPurnaTugas = `${retireDate.getFullYear()}-${String(retireDate.getMonth() + 1).padStart(2, '0')}-${String(retireDate.getDate()).padStart(2, '0')}`;
   return { tanggalPurnaTugas, sisaHari };
 }
@@ -60,6 +64,10 @@ function formatSisaJabatan(m: AnggotaFullDetail): string {
   }
   const thn = m.sisaMasaPensiunTahun;
   const bln = m.sisaMasaPensiunBulan % 12;
+  if (thn <= 0 && bln <= 0) {
+    const { sisaHari } = computeRetirementDeadline(m.anggota.tanggal_lahir);
+    return sisaHari > 0 ? `${sisaHari} Hari` : '< 1 Bulan';
+  }
   if (thn <= 0) return `${bln} Bulan`;
   return `${thn} Thn ${bln} Bln`;
 }
@@ -88,7 +96,7 @@ export async function exportPurnaTugasToExcel(params: ExportPurnaTugasParams): P
     summary,
     notifiedMap = {},
     printedBy = 'Administrator PPDI',
-    referenceDateLabel = '14 Oktober 2026',
+    referenceDateLabel = formatReferenceDateIndo(),
   } = params;
 
   const workbook = new ExcelJS.Workbook();
@@ -275,7 +283,7 @@ export function exportPurnaTugasToPDF(params: ExportPurnaTugasParams): string {
     categorySlug = 'semua',
     summary,
     printedBy = 'Administrator PPDI',
-    referenceDateLabel = '14 Oktober 2026',
+    referenceDateLabel = formatReferenceDateIndo(),
   } = params;
 
   const doc = new jsPDF({

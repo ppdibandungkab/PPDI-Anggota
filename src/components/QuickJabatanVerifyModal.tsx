@@ -23,7 +23,7 @@ export const QuickJabatanVerifyModal: React.FC<QuickJabatanVerifyModalProps> = (
   useEffect(() => {
     if (!isOpen) return;
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         onClose();
       }

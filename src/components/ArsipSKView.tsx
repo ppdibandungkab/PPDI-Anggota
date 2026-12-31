@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
 import { RiwayatJabatan, AnggotaFullDetail } from '../types/ppdi';
 import { formatDateIndo, safeFetchJson } from '../utils/ppdiHelpers';
@@ -24,8 +24,15 @@ import {
   RotateCcw,
   Bot,
   UserCheck,
+  FileSpreadsheet,
+  ChevronDown,
 } from 'lucide-react';
 import { computeRetirementDeadline } from '../utils/retirementReportExport';
+import {
+  exportArchivedPurnaToCSV,
+  exportArchivedPurnaToExcel,
+  exportArchivedPurnaToPDF,
+} from '../utils/archivedPurnaExport';
 import { PermissionGate } from './PermissionGate';
 import { MemberCombobox } from './MemberCombobox';
 import { SignatureCanvas } from './SignatureCanvas';
@@ -69,6 +76,32 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
   } | null>(null);
   const [historyModalMemberKey, setHistoryModalMemberKey] = useState<string | null>(null);
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
+  const [archiveNoticeType, setArchiveNoticeType] = useState<'success' | 'error'>('success');
+  const [isPurnaExportOpen, setIsPurnaExportOpen] = useState(false);
+  const [isExportingPurna, setIsExportingPurna] = useState(false);
+  const [purnaExportFormat, setPurnaExportFormat] = useState<'xlsx' | 'pdf' | 'csv' | null>(null);
+  const purnaExportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isPurnaExportOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (purnaExportRef.current && !purnaExportRef.current.contains(event.target as Node)) {
+        setIsPurnaExportOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        setIsPurnaExportOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPurnaExportOpen]);
 
   // Scoped members for upload modal
   const uploadMemberOptions = useMemo(() => {
@@ -399,11 +432,66 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
 
   const handleSyncAutoArchive = async () => {
     const count = await runAutoArchivePurnaTugas();
+    setArchiveNoticeType('success');
     setArchiveNotice(
       count > 0
         ? `Berhasil mengarsipkan ${count} anggota purna tugas baru ke modul Arsip.`
         : 'Semua anggota yang telah memasuki masa purna tugas sudah tersinkronisasi di Arsip.'
     );
+  };
+
+  const handleDownloadArchivedPurna = async (format: 'xlsx' | 'pdf' | 'csv') => {
+    if (filteredArchivedPurna.length === 0 || isExportingPurna) return;
+    setIsPurnaExportOpen(false);
+    setIsExportingPurna(true);
+    setPurnaExportFormat(format);
+
+    const cleanId = (id?: string | null) => (id ? String(id).replace(/\./g, '').trim() : '');
+    let scopeLabel = 'Semua Kecamatan';
+    if (userRole === 'Admin_Desa' && userDesaId) {
+      const desaObj = desaList.find((d) => cleanId(d.id_desa) === cleanId(userDesaId));
+      scopeLabel = desaObj ? `Desa ${desaObj.nama_desa}` : 'Desa Binaan';
+    } else if (userRole === 'Admin_Kecamatan' && userKecId) {
+      const kecObj = kecamatanList.find((k) => cleanId(k.id_kecamatan) === cleanId(userKecId));
+      scopeLabel = kecObj ? `Kec. ${kecObj.nama_kecamatan}` : 'Kecamatan Binaan';
+    } else if (filterKec !== 'all') {
+      const kecObj = kecamatanList.find((k) => cleanId(k.id_kecamatan) === cleanId(filterKec));
+      scopeLabel = kecObj ? `Kec. ${kecObj.nama_kecamatan}` : `Kecamatan ${filterKec}`;
+    }
+
+    const filterParts = [scopeLabel];
+    if (searchQuery.trim()) {
+      filterParts.push(`Pencarian: "${searchQuery.trim()}"`);
+    }
+
+    const exportParams = {
+      members: filteredArchivedPurna,
+      archivedPurnaMap,
+      filterLabel: filterParts.join(' • '),
+      exportedBy: currentUser?.nama || 'Administrator PPDI',
+    };
+
+    try {
+      let filename = '';
+      if (format === 'xlsx') {
+        filename = await exportArchivedPurnaToExcel(exportParams);
+      } else if (format === 'pdf') {
+        filename = exportArchivedPurnaToPDF(exportParams);
+      } else {
+        filename = exportArchivedPurnaToCSV(exportParams);
+      }
+      setArchiveNoticeType('success');
+      setArchiveNotice(
+        `Berhasil mengunduh ${filteredArchivedPurna.length} data arsip anggota purna tugas (${filename}).`
+      );
+    } catch (err) {
+      console.error('Gagal mengunduh arsip anggota purna tugas:', err);
+      setArchiveNoticeType('error');
+      setArchiveNotice('Gagal mengunduh data arsip anggota purna tugas. Silakan coba kembali.');
+    } finally {
+      setIsExportingPurna(false);
+      setPurnaExportFormat(null);
+    }
   };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
@@ -599,12 +687,94 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Sinkronkan Arsip</span>
             </button>
+            <div className="relative" ref={purnaExportRef}>
+              <button
+                type="button"
+                disabled={filteredArchivedPurna.length === 0 || isExportingPurna}
+                onClick={() => setIsPurnaExportOpen((prev) => !prev)}
+                aria-expanded={isPurnaExportOpen}
+                aria-haspopup="menu"
+                title={
+                  filteredArchivedPurna.length === 0
+                    ? 'Tidak ada data arsip purna tugas untuk diunduh'
+                    : 'Unduh data arsip anggota purna tugas sesuai filter aktif'
+                }
+                className="px-3 py-1.5 rounded-lg bg-[#064E3B] hover:bg-[#053D2E] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+              >
+                {isExportingPurna ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isExportingPurna
+                    ? `Menyiapkan ${purnaExportFormat?.toUpperCase() || 'File'}...`
+                    : 'Download Data'}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${isPurnaExportOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isPurnaExportOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white border border-neutral-200 shadow-lg py-1.5 z-30"
+                >
+                  <div className="px-3 py-1.5 border-b border-neutral-100 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                    Unduh {filteredArchivedPurna.length} Data Arsip
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleDownloadArchivedPurna('xlsx')}
+                    className="w-full px-3 py-2 text-left text-xs text-neutral-800 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-neutral-900">Excel (.xlsx)</div>
+                      <div className="text-[10px] text-neutral-500">Lengkap 17 kolom &amp; siap olah</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleDownloadArchivedPurna('pdf')}
+                    className="w-full px-3 py-2 text-left text-xs text-neutral-800 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-neutral-900">PDF (.pdf)</div>
+                      <div className="text-[10px] text-neutral-500">Format A4 lanskap siap cetak</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleDownloadArchivedPurna('csv')}
+                    className="w-full px-3 py-2 text-left text-xs text-neutral-800 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <Download className="w-4 h-4 text-amber-700 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-neutral-900">CSV (.csv)</div>
+                      <div className="text-[10px] text-neutral-500">Ringan &amp; kompatibel spreadsheet</div>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {archiveNotice && (
-        <div className="p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-3">
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+            archiveNoticeType === 'error'
+              ? 'bg-red-50 border-red-200 text-red-900'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}
+        >
           <span className="font-medium">{archiveNotice}</span>
           <button
             type="button"
@@ -795,6 +965,7 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
                                   type="button"
                                   onClick={() => {
                                     unarchivePurnaMember(id);
+                                    setArchiveNoticeType('success');
                                     setArchiveNotice(
                                       `${m.anggota.nama_lengkap} dikembalikan dari Arsip Purna Tugas ke daftar pemantauan.`
                                     );
