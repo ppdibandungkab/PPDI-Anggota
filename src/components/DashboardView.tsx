@@ -7,6 +7,7 @@ import {
   dispatchWhatsAppNotification,
   isFonnteWebhookActive,
   isExemptFromPurnaTugas,
+  resolveNilaiIuran,
 } from '../utils/ppdiHelpers';
 import { exportStatistikWilayahToPDF, WilayahStatRow } from '../utils/pdfWilayahExport';
 import { exportMonthlyReportToPDF } from '../utils/pdfMonthlyReportExport';
@@ -221,7 +222,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         whatsappSettings: appSettings?.whatsappSettings,
       });
       showActionToast(
-        result.mode === 'fonnte' ? 'WhatsApp Fonnte Gateway' : 'WhatsApp API (wa.me)',
+        result.mode === 'fonnte' ? 'WhatsApp Otomatis' : 'WhatsApp (wa.me)',
         result.message
       );
     } finally {
@@ -1571,7 +1572,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="text-xs text-neutral-500 mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
             <span>{pendingIuranCount} Verifikasi Pending</span>
             <span>·</span>
-            <span>Rp 35.000 / bln</span>
+            <span>{formatRupiah(resolveNilaiIuran(appSettings))} / bln</span>
           </div>
         </div>
 

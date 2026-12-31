@@ -10,6 +10,7 @@ import {
   safeFetchJson,
   isSekretarisDesaJabatan,
   getMemberKtaVerifyByIdUrl,
+  resolveNilaiIuran,
 } from '../utils/ppdiHelpers';
 import { getPhotoUrl, getSkFileUrl, getFileNameDisplay, handleImageError } from '../utils/fileHelpers';
 import {
@@ -1982,7 +1983,7 @@ export const AnggotaDetailModal: React.FC<AnggotaDetailModalProps> = ({
                 <div>
                   <h3 className="font-bold text-neutral-900">Histori Pembayaran Iuran Wajib</h3>
                   <p className="text-[11px] text-neutral-500">
-                    Kewajiban iuran kas organisasi Rp 35.000 / bulan
+                    Kewajiban iuran kas organisasi {formatRupiah(resolveNilaiIuran(appSettings))} / bulan
                   </p>
                 </div>
                 <div className="text-right">

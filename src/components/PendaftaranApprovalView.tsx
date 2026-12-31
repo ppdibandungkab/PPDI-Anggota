@@ -52,6 +52,7 @@ import {
   dispatchWhatsAppNotification,
   isFonnteWebhookActive,
   formatPhoneForWhatsApp,
+  isStafPerangkatDesaJabatan,
 } from '../utils/ppdiHelpers';
 import { getPhotoUrl, getSkFileUrl, getFileNameDisplay, handleImageError } from '../utils/fileHelpers';
 
@@ -475,7 +476,7 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
       });
       pushToast({
         type: result.success ? 'success' : 'error',
-        title: result.mode === 'fonnte' ? 'WhatsApp Fonnte Gateway' : 'WhatsApp API (wa.me)',
+        title: result.mode === 'fonnte' ? 'WhatsApp Otomatis' : 'WhatsApp (wa.me)',
         message: result.message,
       });
       return result;
@@ -1869,7 +1870,7 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
                 <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
                   {isFonnteWebhookActive(appSettings?.whatsappSettings)
-                    ? 'Kirim Notif WA (Fonnte)'
+                    ? 'Kirim Notif WA Otomatis'
                     : 'Kirim Notifikasi WA'}
                 </span>
               </button>
@@ -1994,8 +1995,24 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
                         <GraduationCap className="w-3 h-3 text-[#064E3B]" />
                         <span>Pendidikan Terakhir</span>
                       </span>
-                      <span className="font-bold text-neutral-900">
-                        {selectedItem.pendidikan_terakhir || linkedMember?.anggota.pendidikan_terakhir || '-'}
+                      <span className="font-bold text-neutral-900 flex items-center gap-1.5 flex-wrap">
+                        <span>{selectedItem.pendidikan_terakhir || linkedMember?.anggota.pendidikan_terakhir || '-'}</span>
+                        {(() => {
+                          const pddkVal = (selectedItem.pendidikan_terakhir || linkedMember?.anggota.pendidikan_terakhir || '').toUpperCase();
+                          const matchedJab = jabatanList.find((j) => Number(j.id_jabatan) === Number(selectedItem.id_jabatan));
+                          const isStaf = isStafPerangkatDesaJabatan(
+                            matchedJab || { id_jabatan: selectedItem.id_jabatan, nama_jabatan: selectedItem.nama_jabatan },
+                            selectedItem.id_jabatan
+                          );
+                          if (isStaf && (pddkVal === 'SD' || pddkVal === 'SMP')) {
+                            return (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-semibold">
+                                Pengecualian Staf
+                              </span>
+                            );
+                          }
+                          return null;
+                        })()}
                       </span>
                     </div>
                     <div className="p-2.5 bg-neutral-50 rounded border border-neutral-100">
@@ -2384,7 +2401,7 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
                       {isSendingWaNotif
                         ? 'Mengirim...'
                         : isFonnteWebhookActive(appSettings?.whatsappSettings)
-                        ? 'Kirim Notif WA (Fonnte)'
+                        ? 'Kirim Notif WA Otomatis'
                         : 'Kirim Notifikasi WA'}
                     </span>
                   </button>
@@ -2570,6 +2587,19 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
                         <option value="S2">S2 (Magister)</option>
                         <option value="S3">S3 (Doktor)</option>
                       </select>
+                      {(() => {
+                        const matchedJab = jabatanList.find((j) => Number(j.id_jabatan) === Number(editForm.id_jabatan));
+                        const isStaf = isStafPerangkatDesaJabatan(matchedJab, editForm.id_jabatan);
+                        return isStaf ? (
+                          <p className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-1">
+                            Khusus <strong>Staf Perangkat Desa</strong>, tidak dibatasi minimal SMA/Sederajat (SD/SMP diperbolehkan).
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-neutral-500">
+                            Umumnya minimal SMA/Sederajat (dikecualikan untuk Staf Perangkat Desa).
+                          </p>
+                        );
+                      })()}
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] font-bold text-neutral-700">Agama</label>
@@ -3096,7 +3126,7 @@ export const PendaftaranApprovalView: React.FC<PendaftaranApprovalViewProps> = (
                   {isSendingWaNotif
                     ? 'Mengirim...'
                     : isFonnteWebhookActive(appSettings?.whatsappSettings)
-                    ? 'Kirim Notif WA (Fonnte)'
+                    ? 'Kirim Notif WA Otomatis'
                     : 'Kirim Notifikasi WA'}
                 </span>
               </button>

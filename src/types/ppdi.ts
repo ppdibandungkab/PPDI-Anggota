@@ -47,7 +47,7 @@ export interface Anggota {
   tanggal_lahir: string; // YYYY-MM-DD
   jenis_kelamin: 'L' | 'P';
   agama: string;
-  pendidikan_terakhir: 'SD' | 'SMP' | 'SMA/SMK' | 'D3' | 'S1' | 'S2' | 'S3';
+  pendidikan_terakhir: 'SD' | 'SMP' | 'SMA/SMK' | 'D1' | 'D2' | 'D3' | 'S1' | 'S2' | 'S3';
   no_hp_wa: string;
   email?: string;
   foto?: string;
@@ -386,6 +386,7 @@ export interface AppSettings {
   loginBackgroundImage?: string;
   loginOverlayOpacity?: string;
   syncIntervalSeconds: number;
+  nilaiIuranDefault?: number;
   chairman_name?: string;
   chairman_title?: string;
   chairman_photo?: string;

@@ -6,7 +6,40 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
-    builder: 'rollup', // <-- Tambahkan baris ini untuk memaksa Vite menggunakan Rollup builder
+    build: {
+      target: 'es2022',
+      sourcemap: false,
+      reportCompressedSize: false,
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (id.includes('exceljs')) return 'vendor-exceljs';
+            if (id.includes('xlsx')) return 'vendor-xlsx';
+            if (
+              id.includes('jspdf') ||
+              id.includes('html2canvas') ||
+              id.includes('html-to-image') ||
+              id.includes('dompurify')
+            ) {
+              return 'vendor-pdf';
+            }
+            if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+            if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'vendor-motion';
+            if (id.includes('/qrcode/')) return 'vendor-qr';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname || process.cwd(), '.'),

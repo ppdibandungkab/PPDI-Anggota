@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import jsPDF from 'jspdf';
 import { toPng } from 'html-to-image';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { AnggotaFullDetail } from '../types/ppdi';
 import { formatDateIndo, formatNIPDDisplay } from '../utils/ppdiHelpers';
 import { getPhotoUrl, handleImageError } from '../utils/fileHelpers';
@@ -27,6 +28,7 @@ interface EKTAViewProps {
 
 export const EKTAView: React.FC<EKTAViewProps> = ({ selectedMemberId, onOpenVerifyModal }) => {
   const { visibleMembers, fullMembers, appSettings, currentUser, hasPermission } = usePPDI();
+  const { showToast } = useFeedback();
 
   const userKecId = currentUser?.id_kecamatan_scope || currentUser?.id_kecamatan;
   const userDesaId = currentUser?.id_desa;
@@ -135,7 +137,7 @@ export const EKTAView: React.FC<EKTAViewProps> = ({ selectedMemberId, onOpenVeri
     const backEl = document.getElementById('kta-back');
 
     if (!frontEl && !backEl) {
-      alert('Elemen KTA tidak ditemukan!');
+      showToast('Elemen KTA tidak ditemukan pada tampilan saat ini.', 'error');
       return;
     }
 
@@ -187,9 +189,10 @@ export const EKTAView: React.FC<EKTAViewProps> = ({ selectedMemberId, onOpenVeri
         .replace(/[^a-zA-Z0-9]/g, '_');
 
       pdf.save(`KTA_PPDI_${cleanName}_${ktaNo}.pdf`);
+      showToast(`File PDF E-KTA berhasil diunduh: KTA_PPDI_${cleanName}_${ktaNo}.pdf`, 'success');
     } catch (err: any) {
       console.error('PDF Export Error:', err);
-      alert('Gagal mengekspor file PDF KTA: ' + (err?.message || err));
+      showToast('Gagal mengekspor file PDF KTA: ' + (err?.message || err), 'error');
     } finally {
       setIsExportingPdf(false);
     }

@@ -3,7 +3,7 @@ import { usePPDI } from '../context/PPDIContext';
 import { X, CheckCircle, AlertCircle, Image as ImageIcon, FileText, Loader2, Calendar } from 'lucide-react';
 import { SignatureCanvas } from './SignatureCanvas';
 import { isValidPdfFile, isPdfDataUrl } from '../utils/fileHelpers';
-import { resolveApiUrl, buildApiAuthHeaders, shouldSendCredentials } from '../utils/ppdiHelpers';
+import { resolveApiUrl, buildApiAuthHeaders, shouldSendCredentials, isStafPerangkatDesaJabatan } from '../utils/ppdiHelpers';
 
 interface PublicRegistrationFormProps {
   isOpen: boolean;
@@ -678,7 +678,7 @@ export const PublicRegistrationForm: React.FC<PublicRegistrationFormProps> = ({ 
                 >
                   <option value="SD">SD / Sederajat</option>
                   <option value="SMP">SMP / Sederajat</option>
-                  <option value="SMA/SMK">SMA / SMK / Sederajat (Default)</option>
+                  <option value="SMA/SMK">SMA / SMK / Sederajat</option>
                   <option value="D1">D1 (Diploma)</option>
                   <option value="D2">D2 (Diploma)</option>
                   <option value="D3">D3 (Diploma)</option>
@@ -686,6 +686,19 @@ export const PublicRegistrationForm: React.FC<PublicRegistrationFormProps> = ({ 
                   <option value="S2">S2 (Magister)</option>
                   <option value="S3">S3 (Doktor)</option>
                 </select>
+                {(() => {
+                  const matchedJab = jabatanList.find(j => Number(j.id_jabatan) === Number(formData.selectedJabatan));
+                  const isStaf = isStafPerangkatDesaJabatan(matchedJab, formData.selectedJabatan);
+                  return isStaf ? (
+                    <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1.5">
+                      Untuk <strong>Staf Perangkat Desa</strong>, pendidikan terakhir tidak dibatasi minimal SMA/Sederajat (SD/SMP diperbolehkan).
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-neutral-500">
+                      Umumnya minimal SMA/Sederajat. Khusus Staf Perangkat Desa tidak dibatasi minimal SMA/Sederajat.
+                    </p>
+                  );
+                })()}
               </div>
 
               {/* No. HP / WhatsApp */}

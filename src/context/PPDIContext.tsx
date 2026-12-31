@@ -446,6 +446,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   loginBackgroundImage: '',
   loginOverlayOpacity: '0.4',
   syncIntervalSeconds: 60,
+  nilaiIuranDefault: 35000,
   chairman_name: 'Ketua PPDI Kabupaten Bandung',
   chairman_title: 'Ketua Pengurus Daerah PPDI Kabupaten Bandung',
   chairman_photo: '',
@@ -589,6 +590,10 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...DEFAULT_SETTINGS,
           ...parsed,
           logoUrl: sanitizedLogo,
+          nilaiIuranDefault:
+            Number.isFinite(Number(parsed.nilaiIuranDefault)) && Number(parsed.nilaiIuranDefault) > 0
+              ? Math.round(Number(parsed.nilaiIuranDefault))
+              : DEFAULT_SETTINGS.nilaiIuranDefault,
           rolePermissions: parsed.rolePermissions && Object.keys(parsed.rolePermissions).length > 0
             ? parsed.rolePermissions
             : DEFAULT_ROLE_PERMISSIONS,
@@ -1031,6 +1036,12 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ...prev,
               ...incoming,
               logoUrl: logo,
+              nilaiIuranDefault:
+                Number.isFinite(Number(incoming.nilaiIuranDefault)) && Number(incoming.nilaiIuranDefault) > 0
+                  ? Math.round(Number(incoming.nilaiIuranDefault))
+                  : Number.isFinite(Number(prev.nilaiIuranDefault)) && Number(prev.nilaiIuranDefault) > 0
+                  ? Math.round(Number(prev.nilaiIuranDefault))
+                  : DEFAULT_SETTINGS.nilaiIuranDefault,
               rolePermissions:
                 incoming.rolePermissions && Object.keys(incoming.rolePermissions).length > 0
                   ? incoming.rolePermissions
@@ -1421,6 +1432,12 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ...prev,
             ...incoming,
             logoUrl: sanitizedLogo,
+            nilaiIuranDefault:
+              Number.isFinite(Number(incoming.nilaiIuranDefault)) && Number(incoming.nilaiIuranDefault) > 0
+                ? Math.round(Number(incoming.nilaiIuranDefault))
+                : Number.isFinite(Number(prev.nilaiIuranDefault)) && Number(prev.nilaiIuranDefault) > 0
+                ? Math.round(Number(prev.nilaiIuranDefault))
+                : DEFAULT_SETTINGS.nilaiIuranDefault,
             rolePermissions:
               incoming.rolePermissions && Object.keys(incoming.rolePermissions).length > 0
                 ? incoming.rolePermissions

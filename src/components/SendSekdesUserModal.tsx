@@ -369,7 +369,7 @@ export const SendSekdesUserModal: React.FC<SendSekdesUserModalProps> = ({
               </h3>
               <p className="text-[11px] text-emerald-200">
                 Pengiriman kredensial khusus jabatan <strong className="text-white">Sekretaris Desa</strong> via{' '}
-                {fonnteActive ? 'Fonnte WhatsApp Gateway' : 'WhatsApp (wa.me)'}
+                {fonnteActive ? 'WhatsApp Otomatis' : 'WhatsApp (wa.me)'}
               </p>
             </div>
           </div>
@@ -667,7 +667,7 @@ export const SendSekdesUserModal: React.FC<SendSekdesUserModalProps> = ({
               ) : (
                 <>
                   <Send className="w-3.5 h-3.5 text-amber-300" />
-                  <span>{fonnteActive ? 'Kirim via Fonnte API' : 'Kirim ke WhatsApp Sekdes'}</span>
+                  <span>{fonnteActive ? 'Kirim WhatsApp Otomatis' : 'Kirim ke WhatsApp Sekdes'}</span>
                 </>
               )}
             </button>

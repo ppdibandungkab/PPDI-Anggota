@@ -15,6 +15,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 
 interface ExcelImportModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ interface ParsedRow {
   tanggalLahir: string;
   jenisKelamin: 'L' | 'P';
   agama: string;
-  pendidikanTerakhir: 'SMA/SMK' | 'D3' | 'S1' | 'S2';
+  pendidikanTerakhir: 'SD' | 'SMP' | 'SMA/SMK' | 'D1' | 'D2' | 'D3' | 'S1' | 'S2' | 'S3';
   noHpWa: string;
   email?: string;
   alamatRumah?: string;
@@ -62,6 +63,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     anggotaList,
     batchImportAnggota,
   } = usePPDI();
+  const { showToast } = useFeedback();
 
   const [file, setFile] = useState<File | null>(null);
   const [parsedRows, setParsedRows] = useState<ParsedRow[]>([]);
@@ -148,7 +150,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
         processParsedData(jsonData);
       } catch (err: any) {
-        alert('Gagal membaca file Excel. Pastikan format file .xlsx, .xls, atau .csv');
+        showToast('Gagal membaca file Excel. Pastikan format file .xlsx, .xls, atau .csv', 'error');
       }
     };
     reader.readAsArrayBuffer(selected);
@@ -188,11 +190,17 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       const jenisKelamin: 'L' | 'P' = jkRaw.startsWith('P') || jkRaw.includes('PEREMPUAN') ? 'P' : 'L';
 
       const agama = getVal('Agama') || 'Islam';
-      const pddkRaw = getVal('Pendidikan Terakhir', 'Pendidikan').toUpperCase();
-      let pendidikanTerakhir: 'SMA/SMK' | 'D3' | 'S1' | 'S2' = 'S1';
-      if (pddkRaw.includes('SMA') || pddkRaw.includes('SMK')) pendidikanTerakhir = 'SMA/SMK';
+      const pddkRaw = getVal('Pendidikan Terakhir', 'Pendidikan').toUpperCase().trim();
+      let pendidikanTerakhir: 'SD' | 'SMP' | 'SMA/SMK' | 'D1' | 'D2' | 'D3' | 'S1' | 'S2' | 'S3' = 'SMA/SMK';
+      if (pddkRaw === 'SD' || pddkRaw.includes('SD/') || pddkRaw.includes('SD ') || pddkRaw.includes('SEKOLAH DASAR') || pddkRaw === 'MI' || pddkRaw.includes('MI/') || pddkRaw.includes('MI ')) pendidikanTerakhir = 'SD';
+      else if (pddkRaw.includes('SMP') || pddkRaw.includes('SLTP') || pddkRaw.includes('MTS')) pendidikanTerakhir = 'SMP';
+      else if (pddkRaw.includes('SMA') || pddkRaw.includes('SMK') || pddkRaw.includes('SLTA') || pddkRaw === 'MA' || pddkRaw.includes('MA/')) pendidikanTerakhir = 'SMA/SMK';
+      else if (pddkRaw.includes('D1')) pendidikanTerakhir = 'D1';
+      else if (pddkRaw.includes('D2')) pendidikanTerakhir = 'D2';
       else if (pddkRaw.includes('D3') || pddkRaw.includes('DIPLOMA')) pendidikanTerakhir = 'D3';
+      else if (pddkRaw.includes('S3') || pddkRaw.includes('DOKTOR')) pendidikanTerakhir = 'S3';
       else if (pddkRaw.includes('S2') || pddkRaw.includes('MAGISTER')) pendidikanTerakhir = 'S2';
+      else if (pddkRaw.includes('S1') || pddkRaw.includes('D4') || pddkRaw.includes('SARJANA')) pendidikanTerakhir = 'S1';
 
       const noHpWa = getVal('Nomor WhatsApp', 'No WhatsApp', 'No WA', 'WhatsApp', 'No HP', 'Telepon').replace(/\D/g, '');
       const email = getVal('Email', 'Alamat Email');

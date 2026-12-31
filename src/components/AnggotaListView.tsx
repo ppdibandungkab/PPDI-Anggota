@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { AnggotaFullDetail } from '../types/ppdi';
 import {
   formatDateIndo,
@@ -13,6 +14,7 @@ import {
   isFonnteWebhookActive,
   formatNIPDDisplay,
   isSekretarisDesaJabatan,
+  resolveNilaiIuran,
 } from '../utils/ppdiHelpers';
 import { getPhotoUrl, getSkFileUrl } from '../utils/fileHelpers';
 import { LazyMemberAvatar } from './LazyMemberAvatar';
@@ -78,6 +80,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
     hasPermission,
     appSettings,
   } = usePPDI();
+  const { showToast } = useFeedback();
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -472,9 +475,10 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
     try {
       setIsExportingExcel(true);
       await exportAnggotaToExcel(filteredList);
+      showToast(`Berhasil mengunduh data anggota (${filteredList.length} data) ke format Excel.`, 'success');
     } catch (err: any) {
       console.error('Error exporting Excel:', err);
-      alert('Gagal mendownload file Excel: ' + (err.message || 'Error'));
+      showToast('Gagal mendownload file Excel: ' + (err.message || 'Error'), 'error');
     } finally {
       setIsExportingExcel(false);
     }
@@ -485,9 +489,10 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
     try {
       setIsExportingSheetJS(true);
       exportAnggotaToSheetJS(filteredList);
+      showToast(`Berhasil mengunduh data anggota (${filteredList.length} data) ke format SheetJS.`, 'success');
     } catch (err: any) {
       console.error('Error exporting SheetJS:', err);
-      alert('Gagal mendownload file SheetJS: ' + (err.message || 'Error'));
+      showToast('Gagal mendownload file SheetJS: ' + (err.message || 'Error'), 'error');
     } finally {
       setIsExportingSheetJS(false);
     }
@@ -1552,13 +1557,13 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
                         : 'bg-neutral-100 text-neutral-700 border-neutral-300'
                     }`}
                   >
-                    {isFonnteWebhookActive(appSettings?.whatsappSettings) ? 'Via Fonnte API' : 'Via API wa.me'}
+                    {isFonnteWebhookActive(appSettings?.whatsappSettings) ? 'WhatsApp Otomatis' : 'WhatsApp (wa.me)'}
                   </span>
                 </div>
                 <p className="text-[11px] text-neutral-500 mt-0.5">
                   {isFonnteWebhookActive(appSettings?.whatsappSettings)
-                    ? 'Webhook aktif: pesan dikirim otomatis melalui Gateway Fonnte.'
-                    : 'Webhook nonaktif: pengiriman otomatis membuka API wa.me standar.'}
+                    ? 'Gateway WhatsApp aktif: pesan dikirim otomatis ke nomor tujuan.'
+                    : 'Gateway nonaktif: pengiriman membuka tautan wa.me standar.'}
                 </p>
               </div>
               <button
@@ -1652,6 +1657,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
                       })
                     : buildWhatsAppIuranReminderMessage({
                         name: waModalMember.anggota.nama_lengkap,
+                        jumlah: resolveNilaiIuran(appSettings),
                         desa: waModalMember.desa?.nama_desa,
                         noKta: waModalMember.keanggotaan?.no_kta,
                         nik: waModalMember.anggota.nik,
@@ -1717,6 +1723,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
                         })
                       : buildWhatsAppIuranReminderMessage({
                           name: targetMember.anggota.nama_lengkap,
+                          jumlah: resolveNilaiIuran(appSettings),
                           desa: targetMember.desa?.nama_desa,
                           noKta: targetMember.keanggotaan?.no_kta,
                           nik: targetMember.anggota.nik,
@@ -1756,7 +1763,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
                   {isSendingWa
                     ? 'Mengirim...'
                     : isFonnteWebhookActive(appSettings?.whatsappSettings)
-                    ? 'Kirim via Fonnte'
+                    ? 'Kirim WhatsApp Otomatis'
                     : 'Kirim via WhatsApp'}
                 </span>
               </button>
@@ -1802,7 +1809,7 @@ export const AnggotaListView: React.FC<AnggotaListViewProps> = ({
           type: sentCount > 0 ? 'success' : 'error',
           text:
             failedCount === 0
-              ? `Notifikasi WhatsApp massal berhasil dikirim ke ${sentCount} anggota melalui Fonnte.`
+              ? `Notifikasi WhatsApp massal berhasil dikirim ke ${sentCount} anggota.`
               : `Pengiriman WhatsApp massal selesai: ${sentCount} berhasil, ${failedCount} gagal.`,
         });
       }}

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import {
   Shield,
   User,
@@ -31,6 +32,7 @@ import {
 
 export const UserSettingsView: React.FC = () => {
   const { users, currentUser, switchUser, createUser, updateUser, deleteUser, kecamatanList, desaList, fullMembers, hasPermission } = usePPDI();
+  const { showToast, confirmDialog } = useFeedback();
 
   const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -271,34 +273,44 @@ export const UserSettingsView: React.FC = () => {
 
   const handleDelete = async (u: UserAccount) => {
     if (u.id_user === currentUser.id_user) {
-      alert('Anda tidak dapat menghapus akun yang sedang Anda gunakan saat ini!');
+      showToast('Anda tidak dapat menghapus akun yang sedang Anda gunakan saat ini.', 'warning', { title: 'Tindakan Ditolak' });
       return;
     }
     if (u.id_user === 1 || u.username === 'superadmin') {
-      alert('Akun Superadmin Utama Sistem tidak dapat dihapus demi keamanan!');
+      showToast('Akun Superadmin Utama Sistem tidak dapat dihapus demi keamanan.', 'warning', { title: 'Tindakan Ditolak' });
       return;
     }
 
     // Protection: Admin_Kabupaten cannot delete Superadmin_Kabupaten
     if (currentUser.role === 'Admin_Kabupaten' && u.role === 'Superadmin_Kabupaten') {
-      alert('Akses Ditolak: User Role Admin_Kabupaten tidak dapat menghapus User Role Superadmin_Kabupaten!');
+      showToast('User Role Admin_Kabupaten tidak dapat menghapus User Role Superadmin_Kabupaten.', 'error', { title: 'Akses Ditolak' });
       return;
     }
 
     if (!isKabupatenLevel) {
-      alert('Akses Ditolak: Anda tidak memiliki wewenang untuk menghapus akun pengguna!');
+      showToast('Anda tidak memiliki wewenang untuk menghapus akun pengguna.', 'error', { title: 'Akses Ditolak' });
       return;
     }
 
-    if (!confirm(`Hapus akun pengguna "${u.username}" (${u.nama.toUpperCase()}) secara permanen?`)) {
+    const confirmed = await confirmDialog({
+      title: 'Hapus Akun Pengguna',
+      message: `Hapus akun pengguna "${u.username}" (${u.nama.toUpperCase()}) secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Hapus Akun',
+      cancelLabel: 'Batal',
+      tone: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
     try {
       await deleteUser(u.id_user);
       setFeedbackMsg({ type: 'success', text: `Akun "${u.username}" telah berhasil dihapus.` });
+      showToast(`Akun "${u.username}" telah berhasil dihapus.`, 'success');
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Gagal menghapus akun pengguna' });
+      const msg = err.message || 'Gagal menghapus akun pengguna';
+      setFeedbackMsg({ type: 'error', text: msg });
+      showToast(msg, 'error');
     } finally {
       setTimeout(() => setFeedbackMsg(null), 4000);
     }

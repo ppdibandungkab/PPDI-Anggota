@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-22T18:04:52.194Z",
-  "filename": "db_backup_2026-11-22T18-04-52-171Z.sql",
-  "fileSize": 3652773,
+  "timestamp": "2026-12-31T07:59:14.960Z",
+  "filename": "db_backup_2026-12-31T07-59-14-871Z.sql",
+  "fileSize": 5410643,
   "status": "SUCCESS",
   "message": "Backup database harian berhasil dibuat."
 }

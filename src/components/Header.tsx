@@ -913,7 +913,7 @@ export const Header: React.FC<{
                         <MessageSquare className="w-4 h-4 text-[#111113]/50 group-hover:text-[#064E3B] shrink-0" />
                         <div className="flex-1 truncate">
                           <div className="font-semibold text-[#111113] group-hover:text-[#064E3B]">
-                            Setting WhatsApp (Fonnte)
+                            Pengaturan WhatsApp
                           </div>
                           <div className="text-[10px] text-[#111113]/50 truncate">
                             Nomor pengirim, token & webhook

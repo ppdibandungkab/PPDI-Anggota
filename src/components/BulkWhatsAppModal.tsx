@@ -8,6 +8,7 @@ import {
   formatPhoneForWhatsApp,
   getPortalVerifikasiEktaUrl,
   isFonnteWebhookActive,
+  resolveNilaiIuran,
 } from '../utils/ppdiHelpers';
 import { getPhotoUrl, handleImageError } from '../utils/fileHelpers';
 import {
@@ -120,6 +121,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
         verifyUrl,
         message: buildWhatsAppIuranReminderMessage({
           name: member.anggota.nama_lengkap,
+          jumlah: resolveNilaiIuran(appSettings),
           desa: member.desa?.nama_desa,
           noKta: member.keanggotaan?.no_kta,
           nik: member.anggota.nik,
@@ -196,7 +198,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
         sent++;
         setStatusMap((prev) => ({
           ...prev,
-          [memberId]: { status: 'sent', detail: 'Terkirim via Fonnte' },
+          [memberId]: { status: 'sent', detail: 'Terkirim otomatis' },
         }));
       } else {
         failed++;
@@ -234,7 +236,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-neutral-900 uppercase">
-                  Kirim Notifikasi WhatsApp Massal (Fonnte)
+                  Kirim Notifikasi WhatsApp Massal
                 </h3>
                 <span
                   className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold border ${
@@ -243,7 +245,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
                       : 'bg-red-100 text-red-800 border-red-300'
                   }`}
                 >
-                  {fonnteActive ? 'FONNTE GATEWAY AKTIF' : 'GATEWAY FONNTE NONAKTIF'}
+                  {fonnteActive ? 'GATEWAY WHATSAPP AKTIF' : 'GATEWAY WHATSAPP NONAKTIF'}
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-neutral-600 mt-0.5">
@@ -282,11 +284,11 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold text-xs">
-                    Integrasi Webhook &amp; Token Fonnte Belum Aktif
+                    Gateway WhatsApp Belum Aktif
                   </div>
                   <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
-                    Pengiriman notifikasi WhatsApp massal secara langsung membutuhkan sakelar{' '}
-                    <strong>Webhook &amp; Gateway Fonnte</strong> aktif beserta <strong>Token API Device Fonnte</strong> yang valid.
+                    Pengiriman notifikasi WhatsApp massal secara otomatis membutuhkan{' '}
+                    <strong>Gateway WhatsApp</strong> aktif dan token perangkat yang valid di menu <strong>Pengaturan WhatsApp</strong>.
                   </p>
                 </div>
               </div>
@@ -573,7 +575,7 @@ export const BulkWhatsAppModal: React.FC<BulkWhatsAppModalProps> = ({
                 >
                   <Send className="w-3.5 h-3.5 text-amber-300" />
                   <span>
-                    Kirim ke {validMembers.length} Anggota via Fonnte
+                    Kirim ke {validMembers.length} Anggota
                   </span>
                 </button>
               </>

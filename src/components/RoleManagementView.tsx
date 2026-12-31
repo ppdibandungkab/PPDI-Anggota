@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { DEFAULT_ROLE_PERMISSIONS, RoleConfig } from '../types/ppdi';
 import { Shield, Save, CheckCircle, RotateCcw } from 'lucide-react';
 
@@ -19,7 +20,7 @@ const MODULE_LABELS: Record<string, string> = {
   'settings-user': 'Daftar Akun Pengguna',
   'settings-role': 'Tingkatan (Role)',
   'settings-db': 'Setting Database',
-  'settings-whatsapp': 'Setting WhatsApp (Fonnte)',
+  'settings-whatsapp': 'Pengaturan WhatsApp',
   'settings-telemetry': 'Telemetri & Diagnostik Live',
   skema: 'Skema Database & SQL',
 };
@@ -33,6 +34,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 export const RoleManagementView: React.FC = () => {
   const { appSettings, updateAppSettings, hasPermission } = usePPDI();
+  const { showToast, confirmDialog } = useFeedback();
   const canEditRole = hasPermission('settings-role', 'edit');
   const [permissions, setPermissions] = useState<RoleConfig>(() => {
     return {
@@ -83,11 +85,19 @@ export const RoleManagementView: React.FC = () => {
     setSaving(false);
     setSuccess(true);
     setTimeout(() => setSuccess(false), 3000);
+    showToast('Perubahan hak akses (permissions) berhasil disimpan.', 'success');
   };
 
   const handleResetDefaults = async () => {
     if (!canEditRole) return;
-    if (window.confirm('Kembalikan seluruh hak akses (permissions) ke standar sistem?')) {
+    const confirmed = await confirmDialog({
+      title: 'Reset Hak Akses Role',
+      message: 'Kembalikan seluruh hak akses (permissions) ke pengaturan standar sistem?',
+      confirmLabel: 'Ya, Reset Standar',
+      cancelLabel: 'Batal',
+      tone: 'warning',
+    });
+    if (confirmed) {
       setPermissions(DEFAULT_ROLE_PERMISSIONS);
       setSaving(true);
       await updateAppSettings({ rolePermissions: DEFAULT_ROLE_PERMISSIONS });
@@ -95,6 +105,7 @@ export const RoleManagementView: React.FC = () => {
       setSaving(false);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
+      showToast('Hak akses seluruh tingkatan role dikembalikan ke standar sistem.', 'success');
     }
   };
 

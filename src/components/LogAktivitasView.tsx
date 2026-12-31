@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { ActivityLogEntry, AksiLog } from '../types/ppdi';
 import {
   History,
@@ -25,6 +26,7 @@ import {
 
 export const LogAktivitasView: React.FC = () => {
   const { activityLogs, clearActivityLogs, currentUser, hasPermission } = usePPDI();
+  const { showToast } = useFeedback();
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -179,7 +181,7 @@ export const LogAktivitasView: React.FC = () => {
 
   const handleExportCSV = () => {
     if (filteredLogs.length === 0) {
-      alert('Tidak ada data log aktivitas yang cocok dengan filter untuk diekspor.');
+      showToast('Tidak ada data log aktivitas yang cocok dengan filter untuk diekspor.', 'warning');
       return;
     }
 
@@ -238,8 +240,9 @@ export const LogAktivitasView: React.FC = () => {
 
       setExportNotice(`Berhasil mengekspor ${filteredLogs.length} entri log aktivitas audit ke format CSV.`);
       setTimeout(() => setExportNotice(null), 4000);
+      showToast(`Berhasil mengekspor ${filteredLogs.length} entri log aktivitas audit ke format CSV.`, 'success');
     } catch (err: any) {
-      alert('Gagal mengekspor berkas CSV: ' + (err.message || 'Error'));
+      showToast('Gagal mengekspor berkas CSV: ' + (err.message || 'Error'), 'error');
     } finally {
       setIsExporting(false);
     }

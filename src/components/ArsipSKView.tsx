@@ -26,6 +26,9 @@ import {
   UserCheck,
   FileSpreadsheet,
   ChevronDown,
+  Printer,
+  EyeOff,
+  MessageSquare,
 } from 'lucide-react';
 import { computeRetirementDeadline } from '../utils/retirementReportExport';
 import {
@@ -33,6 +36,8 @@ import {
   exportArchivedPurnaToExcel,
   exportArchivedPurnaToPDF,
 } from '../utils/archivedPurnaExport';
+import { ArsipPrintReport, ArsipPrintSections } from './ArsipPrintReport';
+import { SendSekdesPurnaModal } from './SendSekdesPurnaModal';
 import { PermissionGate } from './PermissionGate';
 import { MemberCombobox } from './MemberCombobox';
 import { SignatureCanvas } from './SignatureCanvas';
@@ -59,6 +64,7 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
     setAutoArchivePurnaEnabled,
     unarchivePurnaMember,
     runAutoArchivePurnaTugas,
+    appSettings,
   } = usePPDI();
 
   const userKecId = currentUser?.id_kecamatan_scope || currentUser?.id_kecamatan;
@@ -81,6 +87,25 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
   const [isExportingPurna, setIsExportingPurna] = useState(false);
   const [purnaExportFormat, setPurnaExportFormat] = useState<'xlsx' | 'pdf' | 'csv' | null>(null);
   const purnaExportRef = useRef<HTMLDivElement | null>(null);
+  const [isArsipPrintPreview, setIsArsipPrintPreview] = useState(false);
+  const [arsipPrintSections, setArsipPrintSections] = useState<ArsipPrintSections>({
+    sk: true,
+    purna: true,
+  });
+  const [sekdesWaModalOpen, setSekdesWaModalOpen] = useState(false);
+  const [sekdesWaTargetDesaId, setSekdesWaTargetDesaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isArsipPrintPreview) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        setIsArsipPrintPreview(false);
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [isArsipPrintPreview]);
 
   useEffect(() => {
     if (!isPurnaExportOpen) return;
@@ -494,6 +519,45 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
     }
   };
 
+  const activeArchiveFilterLabel = useMemo(() => {
+    const cleanId = (id?: string | null) => (id ? String(id).replace(/\./g, '').trim() : '');
+    let scopeLabel = 'Semua Kecamatan';
+    if (userRole === 'Admin_Desa' && userDesaId) {
+      const desaObj = desaList.find((d) => cleanId(d.id_desa) === cleanId(userDesaId));
+      scopeLabel = desaObj ? `Desa ${desaObj.nama_desa}` : 'Desa Binaan';
+    } else if (userRole === 'Admin_Kecamatan' && userKecId) {
+      const kecObj = kecamatanList.find((k) => cleanId(k.id_kecamatan) === cleanId(userKecId));
+      scopeLabel = kecObj ? `Kec. ${kecObj.nama_kecamatan}` : 'Kecamatan Binaan';
+    } else if (filterKec !== 'all') {
+      const kecObj = kecamatanList.find((k) => cleanId(k.id_kecamatan) === cleanId(filterKec));
+      scopeLabel = kecObj ? `Kec. ${kecObj.nama_kecamatan}` : `Kecamatan ${filterKec}`;
+    }
+
+    const filterParts = [scopeLabel];
+    if (searchQuery.trim()) {
+      filterParts.push(`Pencarian: "${searchQuery.trim()}"`);
+    }
+    return filterParts.join(' • ');
+  }, [userRole, userDesaId, userKecId, filterKec, searchQuery, desaList, kecamatanList]);
+
+  const handleTriggerArsipPrint = () => {
+    const prevTitle = document.title;
+    const now = new Date();
+    const dateTag = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    document.title = `Laporan_Arsip_SK_dan_Purna_Tugas_PPDI_${dateTag}`;
+
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = prevTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+    window.print();
+    window.setTimeout(restoreTitle, 1500);
+  };
+
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError('');
@@ -597,7 +661,82 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
   };
 
   return (
-    <div className="space-y-6">
+    <div className={`arsip-print-root ${isArsipPrintPreview ? 'arsip-print-preview-mode' : ''}`}>
+      {/* Sticky Print Preview Control Bar (hanya tampil saat mode Print Preview aktif, disembunyikan saat cetak) */}
+      {isArsipPrintPreview && (
+        <div className="no-print sticky top-2 z-30 max-w-[297mm] mx-auto bg-[#064E3B] text-white rounded-xl shadow-lg border border-emerald-800 overflow-hidden">
+          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-amber-300 text-neutral-950 flex items-center justify-center shrink-0">
+                <Eye className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-bold leading-tight">
+                  Mode Print Preview Laporan Arsip (A4 Lanskap)
+                </div>
+                <div className="text-[11px] text-emerald-100/90">
+                  Menampilkan rekapitulasi berkas SK ({filteredDocs.length}) dan anggota purna tugas ({filteredArchivedPurna.length}) siap cetak/PDF.
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!arsipPrintSections.sk && !arsipPrintSections.purna}
+                onClick={handleTriggerArsipPrint}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-300 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-neutral-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak / Simpan PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsArsipPrintPreview(false)}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Tutup Print Preview</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white text-neutral-800 px-4 py-2 border-t border-emerald-800/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Bagian Laporan:
+              </span>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={arsipPrintSections.sk}
+                  onChange={() =>
+                    setArsipPrintSections((prev) => ({ ...prev, sk: !prev.sk }))
+                  }
+                  className="w-3.5 h-3.5 accent-[#064E3B] rounded cursor-pointer"
+                />
+                <span>Rekapitulasi Arsip SK ({filteredDocs.length})</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={arsipPrintSections.purna}
+                  onChange={() =>
+                    setArsipPrintSections((prev) => ({ ...prev, purna: !prev.purna }))
+                  }
+                  className="w-3.5 h-3.5 accent-[#064E3B] rounded cursor-pointer"
+                />
+                <span>Rekapitulasi Anggota Purna Tugas ({filteredArchivedPurna.length})</span>
+              </label>
+            </div>
+            <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+              Tekan ESC untuk kembali
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Tampilan Layar Interaktif (Disembunyikan saat Print / Preview) */}
+      <div className="no-print arsip-screen-content space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-200 gap-3">
         <div>
@@ -610,6 +749,28 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Cetak Laporan Arsip (Print-friendly PDF) */}
+          <button
+            type="button"
+            onClick={handleTriggerArsipPrint}
+            title="Cetak laporan rekapitulasi arsip SK dan anggota purna tugas ke PDF (A4 Lanskap)"
+            className="px-3 py-1.5 text-xs font-bold text-neutral-950 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak Laporan Arsip</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isArsipPrintPreview}
+            onClick={() => setIsArsipPrintPreview((prev) => !prev)}
+            title="Lihat pratinjau format cetak laporan arsip sebelum mencetak"
+            className="px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-300 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+          >
+            <Eye className="w-4 h-4 text-[#064E3B]" />
+            <span>Pratinjau Cetak</span>
+          </button>
+
           {/* Server Folder Inspector Button */}
           <button
             onClick={() => setShowFolderModal(true)}
@@ -686,6 +847,18 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Sinkronkan Arsip</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSekdesWaTargetDesaId(null);
+                setSekdesWaModalOpen(true);
+              }}
+              title="Kirim rekap masa jabatan perangkat desa (Purna Tugas & Arsip) ke WhatsApp Sekretaris Desa"
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#064E3B] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+              <span>WA ke Sekdes</span>
             </button>
             <div className="relative" ref={purnaExportRef}>
               <button
@@ -950,6 +1123,22 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
 
                           <td className="py-3 px-4 text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              {userRole !== 'Anggota' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSekdesWaTargetDesaId(
+                                      m.desa?.id_desa || m.jabatanTerkini?.id_desa || null
+                                    );
+                                    setSekdesWaModalOpen(true);
+                                  }}
+                                  title={`Kirim rekap masa jabatan perangkat Desa ${m.desa?.nama_desa || ''} (Purna Tugas & Arsip) ke Sekretaris Desa`}
+                                  className="px-2.5 py-1 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <MessageSquare className="w-3 h-3 text-emerald-700" />
+                                  <span>WA Sekdes</span>
+                                </button>
+                              )}
                               {onOpenDetailModal && (
                                 <button
                                   type="button"
@@ -1841,6 +2030,29 @@ export const ArsipSKView: React.FC<ArsipSKViewProps> = ({ onOpenDetailModal }) =
           </div>
         </div>
       )}
+      </div>
+
+      {/* Dokumen Laporan Print-Friendly / PDF (Hanya tampil saat Print / Print Preview) */}
+      <article className="hidden print:block arsip-print-report">
+        <ArsipPrintReport
+          appName={appSettings?.appName || 'PPDI KABUPATEN BANDUNG'}
+          logoUrl={appSettings?.logoUrl || '/logo_kabupaten_bandung.svg'}
+          filterLabel={activeArchiveFilterLabel}
+          printedBy={currentUser?.nama || 'Administrator PPDI'}
+          skDocs={filteredDocs}
+          archivedPurnaMembers={filteredArchivedPurna}
+          archivedPurnaMap={archivedPurnaMap}
+          sections={arsipPrintSections}
+        />
+      </article>
+
+      {/* Modal WhatsApp Rekap Purna Tugas & Arsip ke Sekretaris Desa */}
+      <SendSekdesPurnaModal
+        isOpen={sekdesWaModalOpen}
+        onClose={() => setSekdesWaModalOpen(false)}
+        initialDesaId={sekdesWaTargetDesaId}
+        defaultScope="both"
+      />
     </div>
   );
 };

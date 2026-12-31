@@ -1,34 +1,94 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { PPDIProvider, usePPDI } from './context/PPDIContext';
-import { PublicRegistrationForm } from './components/PublicRegistrationForm';
 import { LoginForm } from './components/LoginForm';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { DashboardView } from './components/DashboardView';
-import { AnggotaListView } from './components/AnggotaListView';
-import { JabatanVerificationView } from './components/JabatanVerificationView';
-import { EKTAView } from './components/EKTAView';
-import { RetirementAlertView } from './components/RetirementAlertView';
-import { ArsipSKView } from './components/ArsipSKView';
-import { IuranView } from './components/IuranView';
-import { SqlSchemaView } from './components/SqlSchemaView';
-import { UserSettingsView } from './components/UserSettingsView';
-import { RoleManagementView } from './components/RoleManagementView';
-import { AppSettingsView } from './components/AppSettingsView';
-import { PendaftaranApprovalView } from './components/PendaftaranApprovalView';
-import { AnggotaFormModal } from './components/AnggotaFormModal';
-import { AnggotaDetailModal } from './components/AnggotaDetailModal';
-import { PublicVerifyModal } from './components/PublicVerifyModal';
-import { DbConnectionModal } from './components/DbConnectionModal';
-import { DbSettingsView } from './components/DbSettingsView';
-import { TelemetrySettingsView } from './components/TelemetrySettingsView';
-import { WhatsAppSettingsView } from './components/WhatsAppSettingsView';
-import { StatistikWilayahView } from './components/StatistikWilayahView';
-import { LogAktivitasView } from './components/LogAktivitasView';
-import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { PustakaRegulasiView } from './components/PustakaRegulasiView';
-import { PublicRegulasiModal } from './components/PublicRegulasiModal';
 import { AnggotaFullDetail, RegulasiItem } from './types/ppdi';
+
+const PublicRegistrationForm = lazy(() =>
+  import('./components/PublicRegistrationForm').then((m) => ({ default: m.PublicRegistrationForm }))
+);
+const DashboardView = lazy(() =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const AnggotaListView = lazy(() =>
+  import('./components/AnggotaListView').then((m) => ({ default: m.AnggotaListView }))
+);
+const JabatanVerificationView = lazy(() =>
+  import('./components/JabatanVerificationView').then((m) => ({ default: m.JabatanVerificationView }))
+);
+const EKTAView = lazy(() =>
+  import('./components/EKTAView').then((m) => ({ default: m.EKTAView }))
+);
+const RetirementAlertView = lazy(() =>
+  import('./components/RetirementAlertView').then((m) => ({ default: m.RetirementAlertView }))
+);
+const ArsipSKView = lazy(() =>
+  import('./components/ArsipSKView').then((m) => ({ default: m.ArsipSKView }))
+);
+const IuranView = lazy(() =>
+  import('./components/IuranView').then((m) => ({ default: m.IuranView }))
+);
+const SqlSchemaView = lazy(() =>
+  import('./components/SqlSchemaView').then((m) => ({ default: m.SqlSchemaView }))
+);
+const UserSettingsView = lazy(() =>
+  import('./components/UserSettingsView').then((m) => ({ default: m.UserSettingsView }))
+);
+const RoleManagementView = lazy(() =>
+  import('./components/RoleManagementView').then((m) => ({ default: m.RoleManagementView }))
+);
+const AppSettingsView = lazy(() =>
+  import('./components/AppSettingsView').then((m) => ({ default: m.AppSettingsView }))
+);
+const PendaftaranApprovalView = lazy(() =>
+  import('./components/PendaftaranApprovalView').then((m) => ({ default: m.PendaftaranApprovalView }))
+);
+const AnggotaFormModal = lazy(() =>
+  import('./components/AnggotaFormModal').then((m) => ({ default: m.AnggotaFormModal }))
+);
+const AnggotaDetailModal = lazy(() =>
+  import('./components/AnggotaDetailModal').then((m) => ({ default: m.AnggotaDetailModal }))
+);
+const PublicVerifyModal = lazy(() =>
+  import('./components/PublicVerifyModal').then((m) => ({ default: m.PublicVerifyModal }))
+);
+const DbConnectionModal = lazy(() =>
+  import('./components/DbConnectionModal').then((m) => ({ default: m.DbConnectionModal }))
+);
+const DbSettingsView = lazy(() =>
+  import('./components/DbSettingsView').then((m) => ({ default: m.DbSettingsView }))
+);
+const TelemetrySettingsView = lazy(() =>
+  import('./components/TelemetrySettingsView').then((m) => ({ default: m.TelemetrySettingsView }))
+);
+const WhatsAppSettingsView = lazy(() =>
+  import('./components/WhatsAppSettingsView').then((m) => ({ default: m.WhatsAppSettingsView }))
+);
+const StatistikWilayahView = lazy(() =>
+  import('./components/StatistikWilayahView').then((m) => ({ default: m.StatistikWilayahView }))
+);
+const LogAktivitasView = lazy(() =>
+  import('./components/LogAktivitasView').then((m) => ({ default: m.LogAktivitasView }))
+);
+const ChangePasswordModal = lazy(() =>
+  import('./components/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal }))
+);
+const PustakaRegulasiView = lazy(() =>
+  import('./components/PustakaRegulasiView').then((m) => ({ default: m.PustakaRegulasiView }))
+);
+const PublicRegulasiModal = lazy(() =>
+  import('./components/PublicRegulasiModal').then((m) => ({ default: m.PublicRegulasiModal }))
+);
+
+const PageLoadingFallback: React.FC = () => (
+  <div className="flex items-center justify-center py-20 text-xs text-neutral-500">
+    <div className="flex items-center gap-2.5 px-4 py-2.5 bg-white rounded-xl border border-neutral-200 shadow-2xs">
+      <div className="w-4 h-4 rounded-full border-2 border-emerald-700 border-t-transparent animate-spin" />
+      <span className="font-medium text-neutral-700">Memuat modul...</span>
+    </div>
+  </div>
+);
 
 const MainAppContent: React.FC = () => {
   const {
@@ -169,27 +229,37 @@ const MainAppContent: React.FC = () => {
             setIsPublicRegulasiOpen(true);
           }}
         />
-        <PublicRegistrationForm
-          isOpen={isRegistrationModalOpen}
-          onClose={() => setIsRegistrationModalOpen(false)}
-        />
-        <DbConnectionModal
-          isOpen={isDbModalOpen}
-          onClose={() => setIsDbModalOpen(false)}
-        />
-        <PublicVerifyModal
-          isOpen={isVerifyModalOpen}
-          onClose={() => setIsVerifyModalOpen(false)}
-          initialQuery={verifyInitialQuery}
-        />
-        <PublicRegulasiModal
-          isOpen={isPublicRegulasiOpen}
-          onClose={() => {
-            setIsPublicRegulasiOpen(false);
-            setPublicRegulasiInitialItem(null);
-          }}
-          initialItem={publicRegulasiInitialItem}
-        />
+        <Suspense fallback={null}>
+          {isRegistrationModalOpen && (
+            <PublicRegistrationForm
+              isOpen={isRegistrationModalOpen}
+              onClose={() => setIsRegistrationModalOpen(false)}
+            />
+          )}
+          {isDbModalOpen && (
+            <DbConnectionModal
+              isOpen={isDbModalOpen}
+              onClose={() => setIsDbModalOpen(false)}
+            />
+          )}
+          {isVerifyModalOpen && (
+            <PublicVerifyModal
+              isOpen={isVerifyModalOpen}
+              onClose={() => setIsVerifyModalOpen(false)}
+              initialQuery={verifyInitialQuery}
+            />
+          )}
+          {isPublicRegulasiOpen && (
+            <PublicRegulasiModal
+              isOpen={isPublicRegulasiOpen}
+              onClose={() => {
+                setIsPublicRegulasiOpen(false);
+                setPublicRegulasiInitialItem(null);
+              }}
+              initialItem={publicRegulasiInitialItem}
+            />
+          )}
+        </Suspense>
       </>
     );
   }
@@ -224,113 +294,130 @@ const MainAppContent: React.FC = () => {
 
         {/* Content Viewport */}
         <main className={`flex-1 p-3 sm:p-6 lg:p-8 min-w-0 overflow-x-hidden print:p-0 print:overflow-visible ${!isSidebarPinned ? 'md:pl-9 print:pl-0' : ''}`}>
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              onOpenAddModal={handleOpenAddModal}
-              onOpenDetailModal={handleOpenDetailModal}
-              onOpenEditModal={handleOpenEditModal}
-            />
-          )}
-          {activeTab === 'pendaftaran' && (
-            <PendaftaranApprovalView onOpenPublicForm={() => setIsRegistrationModalOpen(true)} />
-          )}
-          {activeTab === 'anggota' && (
-            <AnggotaListView
-              onOpenAddModal={handleOpenAddModal}
-              onOpenDetailModal={handleOpenDetailModal}
-              onOpenEditModal={handleOpenEditModal}
-              onSelectForKTA={handleSelectForKTA}
-              hasExternalModalOpen={
-                isAddModalOpen ||
-                Boolean(detailMember) ||
-                isVerifyModalOpen ||
-                isDbModalOpen ||
-                isRegistrationModalOpen ||
-                isChangePasswordModalOpen
-              }
-            />
-          )}
-          {activeTab === 'verifikasi-jabatan' && (
-            <JabatanVerificationView
-              onOpenDetailModal={handleOpenDetailModal}
-              onOpenEditModal={handleOpenEditModal}
-            />
-          )}
-          {activeTab === 'ekta' && (
-            <EKTAView
-              selectedMemberId={selectedKtaMemberId}
-              onOpenVerifyModal={handleOpenVerifyModalWithQuery}
-            />
-          )}
-          {activeTab === 'pensiun' && (
-            <RetirementAlertView onOpenDetailModal={handleOpenDetailModal} />
-          )}
-          {activeTab === 'arsip' && <ArsipSKView onOpenDetailModal={handleOpenDetailModal} />}
-          {activeTab === 'regulasi' && <PustakaRegulasiView />}
-          {activeTab === 'iuran' && <IuranView />}
-          {activeTab === 'log-aktivitas' && <LogAktivitasView />}
-          {(activeTab === 'settings' || activeTab === 'settings-app') && <AppSettingsView />}
-          {activeTab === 'settings-user' && <UserSettingsView />}
-          {activeTab === 'settings-role' && <RoleManagementView />}
-          {activeTab === 'settings-db' && <DbSettingsView />}
-          {activeTab === 'settings-whatsapp' && <WhatsAppSettingsView />}
-          {activeTab === 'settings-telemetry' && (
-            <TelemetrySettingsView
-              onOpenDbModal={() => setIsDbModalOpen(true)}
-              onNavigateDbSettings={() => setActiveTab('settings-db')}
-              pollIntervalMs={12000}
-            />
-          )}
-          {activeTab === 'skema' && <SqlSchemaView />}
-          {activeTab === 'statistik-wilayah' && <StatistikWilayahView />}
+          <Suspense fallback={<PageLoadingFallback />}>
+            {activeTab === 'dashboard' && (
+              <DashboardView
+                onOpenAddModal={handleOpenAddModal}
+                onOpenDetailModal={handleOpenDetailModal}
+                onOpenEditModal={handleOpenEditModal}
+              />
+            )}
+            {activeTab === 'pendaftaran' && (
+              <PendaftaranApprovalView onOpenPublicForm={() => setIsRegistrationModalOpen(true)} />
+            )}
+            {activeTab === 'anggota' && (
+              <AnggotaListView
+                onOpenAddModal={handleOpenAddModal}
+                onOpenDetailModal={handleOpenDetailModal}
+                onOpenEditModal={handleOpenEditModal}
+                onSelectForKTA={handleSelectForKTA}
+                hasExternalModalOpen={
+                  isAddModalOpen ||
+                  Boolean(detailMember) ||
+                  isVerifyModalOpen ||
+                  isDbModalOpen ||
+                  isRegistrationModalOpen ||
+                  isChangePasswordModalOpen
+                }
+              />
+            )}
+            {activeTab === 'verifikasi-jabatan' && (
+              <JabatanVerificationView
+                onOpenDetailModal={handleOpenDetailModal}
+                onOpenEditModal={handleOpenEditModal}
+              />
+            )}
+            {activeTab === 'ekta' && (
+              <EKTAView
+                selectedMemberId={selectedKtaMemberId}
+                onOpenVerifyModal={handleOpenVerifyModalWithQuery}
+              />
+            )}
+            {activeTab === 'pensiun' && (
+              <RetirementAlertView onOpenDetailModal={handleOpenDetailModal} />
+            )}
+            {activeTab === 'arsip' && <ArsipSKView onOpenDetailModal={handleOpenDetailModal} />}
+            {activeTab === 'regulasi' && <PustakaRegulasiView />}
+            {activeTab === 'iuran' && <IuranView />}
+            {activeTab === 'log-aktivitas' && <LogAktivitasView />}
+            {(activeTab === 'settings' || activeTab === 'settings-app') && <AppSettingsView />}
+            {activeTab === 'settings-user' && <UserSettingsView />}
+            {activeTab === 'settings-role' && <RoleManagementView />}
+            {activeTab === 'settings-db' && <DbSettingsView />}
+            {activeTab === 'settings-whatsapp' && <WhatsAppSettingsView />}
+            {activeTab === 'settings-telemetry' && (
+              <TelemetrySettingsView
+                onOpenDbModal={() => setIsDbModalOpen(true)}
+                onNavigateDbSettings={() => setActiveTab('settings-db')}
+                pollIntervalMs={12000}
+              />
+            )}
+            {activeTab === 'skema' && <SqlSchemaView />}
+            {activeTab === 'statistik-wilayah' && <StatistikWilayahView />}
+          </Suspense>
         </main>
       </div>
 
-      {/* Public Registration Form Modal (Accessible while logged in as well) */}
-      <PublicRegistrationForm
-        isOpen={isRegistrationModalOpen}
-        onClose={() => setIsRegistrationModalOpen(false)}
-      />
+      {/* Modals loaded on demand */}
+      <Suspense fallback={null}>
+        {/* Public Registration Form Modal (Accessible while logged in as well) */}
+        {isRegistrationModalOpen && (
+          <PublicRegistrationForm
+            isOpen={isRegistrationModalOpen}
+            onClose={() => setIsRegistrationModalOpen(false)}
+          />
+        )}
 
-      {/* Add / Edit Member Modal */}
-      <AnggotaFormModal
-        isOpen={isAddModalOpen}
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setEditingMember(null);
-        }}
-        editMember={editingMember}
-      />
+        {/* Add / Edit Member Modal */}
+        {isAddModalOpen && (
+          <AnggotaFormModal
+            isOpen={isAddModalOpen}
+            onClose={() => {
+              setIsAddModalOpen(false);
+              setEditingMember(null);
+            }}
+            editMember={editingMember}
+          />
+        )}
 
-      {/* Detail Profile Drawer / Modal */}
-      <AnggotaDetailModal
-        member={detailMember}
-        isOpen={Boolean(detailMember)}
-        onClose={() => setDetailMember(null)}
-        onSelectForKTA={handleSelectForKTA}
-      />
+        {/* Detail Profile Drawer / Modal */}
+        {Boolean(detailMember) && (
+          <AnggotaDetailModal
+            member={detailMember}
+            isOpen={Boolean(detailMember)}
+            onClose={() => setDetailMember(null)}
+            onSelectForKTA={handleSelectForKTA}
+          />
+        )}
 
-      {/* Database Connection & MySQL Status Modal */}
-      <DbConnectionModal
-        isOpen={isDbModalOpen}
-        onClose={() => setIsDbModalOpen(false)}
-      />
+        {/* Database Connection & MySQL Status Modal */}
+        {isDbModalOpen && (
+          <DbConnectionModal
+            isOpen={isDbModalOpen}
+            onClose={() => setIsDbModalOpen(false)}
+          />
+        )}
 
-      {/* Public KTA Verification Modal & QR Scan Result */}
-      <PublicVerifyModal
-        isOpen={isVerifyModalOpen}
-        onClose={() => setIsVerifyModalOpen(false)}
-        initialQuery={verifyInitialQuery}
-      />
+        {/* Public KTA Verification Modal & QR Scan Result */}
+        {isVerifyModalOpen && (
+          <PublicVerifyModal
+            isOpen={isVerifyModalOpen}
+            onClose={() => setIsVerifyModalOpen(false)}
+            initialQuery={verifyInitialQuery}
+          />
+        )}
 
-      {/* Modal Popup Ganti Password Akun - Posisi Ditengah (Otomatis Aktif jika User Menggunakan Password Default) */}
-      <ChangePasswordModal
-        isOpen={isChangePasswordModalOpen}
-        onClose={closeChangePasswordModal}
-        targetUser={currentUser}
-        requireOldPassword={true}
-        isDefaultPasswordMandatory={mustChangeDefaultPassword}
-      />
+        {/* Modal Popup Ganti Password Akun - Posisi Ditengah (Otomatis Aktif jika User Menggunakan Password Default) */}
+        {isChangePasswordModalOpen && (
+          <ChangePasswordModal
+            isOpen={isChangePasswordModalOpen}
+            onClose={closeChangePasswordModal}
+            targetUser={currentUser}
+            requireOldPassword={true}
+            isDefaultPasswordMandatory={mustChangeDefaultPassword}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

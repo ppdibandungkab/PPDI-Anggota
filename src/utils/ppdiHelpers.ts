@@ -270,6 +270,27 @@ export function buildFullMember(
 }
 
 /**
+ * Mengecek apakah jabatan merupakan Staf Perangkat Desa.
+ * Digunakan untuk pengecualian batas usia pensiun 60 tahun dan
+ * pengecualian syarat pendidikan minimal SMA/Sederajat.
+ */
+export function isStafPerangkatDesaJabatan(
+  jabatanRef?: { id_jabatan?: number | string; nama_jabatan?: string; kategori_jabatan?: string } | null,
+  idJabatanFallback?: number | string | null
+): boolean {
+  const jId = Number(jabatanRef?.id_jabatan ?? idJabatanFallback ?? 0);
+  const katLower = (jabatanRef?.kategori_jabatan || '').toLowerCase().trim();
+  const namaLower = (jabatanRef?.nama_jabatan || '').toLowerCase().trim();
+
+  return (
+    jId === ID_JABATAN_STAF_PERANGKAT_DESA ||
+    katLower === 'staf desa' ||
+    katLower === 'staf perangkat desa' ||
+    namaLower.includes('staf')
+  );
+}
+
+/**
  * Mengecek apakah jabatan dikecualikan dari Modul Purna Tugas (batas usia pensiun 60 tahun):
  * - Kepala Desa (id_jabatan = 10 / periodisasi masa jabatan)
  * - Staf Perangkat Desa (id_jabatan = 9 / bukan perangkat desa struktural)
@@ -288,13 +309,7 @@ export function isExemptFromPurnaTugas(
     namaLower.includes('kepala desa') ||
     namaLower.includes('kades');
 
-  const isStafPerangkatDesa =
-    jId === ID_JABATAN_STAF_PERANGKAT_DESA ||
-    katLower === 'staf desa' ||
-    katLower === 'staf perangkat desa' ||
-    namaLower.includes('staf');
-
-  return isKepalaDesa || isStafPerangkatDesa;
+  return isKepalaDesa || isStafPerangkatDesaJabatan(jabatanRef, idJabatanFallback);
 }
 
 export function generateNextKTA(
@@ -1199,6 +1214,16 @@ export function getWhatsAppKTAReminderUrl(params: {
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
 
+export const DEFAULT_NILAI_IURAN = 35000;
+
+export function resolveNilaiIuran(appSettings?: { nilaiIuranDefault?: number | null } | null): number {
+  const parsed = Number(appSettings?.nilaiIuranDefault);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return Math.round(parsed);
+  }
+  return DEFAULT_NILAI_IURAN;
+}
+
 export function buildWhatsAppIuranReminderMessage(params: {
   name: string;
   periode?: string;
@@ -1210,7 +1235,11 @@ export function buildWhatsAppIuranReminderMessage(params: {
   verifyUrl?: string;
 }): string {
   const formattedName = (params.name || '').toUpperCase().trim();
-  const nominalStr = params.jumlah ? `Rp ${params.jumlah.toLocaleString('id-ID')}` : 'Rp 35.000';
+  const nominalVal =
+    typeof params.jumlah === 'number' && Number.isFinite(params.jumlah) && params.jumlah > 0
+      ? Math.round(params.jumlah)
+      : DEFAULT_NILAI_IURAN;
+  const nominalStr = `Rp ${nominalVal.toLocaleString('id-ID')}`;
   const periodeStr = params.periode || 'Bulan Berjalan';
   const portalVerifyUrl = getPortalVerifikasiEktaUrl({
     noKta: params.noKta,
@@ -1338,7 +1367,7 @@ export async function dispatchWhatsAppNotification(params: {
   return {
     success: false,
     mode: 'fonnte',
-    message: res.data?.message || res.error || 'Gagal mengirim pesan melalui Gateway Fonnte.',
+    message: res.data?.message || res.error || 'Gagal mengirim pesan melalui Gateway WhatsApp.',
     waMeUrl,
     detail: res.data,
   };

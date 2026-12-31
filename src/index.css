@@ -263,6 +263,11 @@
   margin: 12mm;
 }
 
+@page arsip-report {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 /* On-screen Print Preview mode toggled via .dashboard-print-preview-mode on .dashboard-print-root */
 .dashboard-print-root.dashboard-print-preview-mode {
   background-color: #e5e7eb;
@@ -312,6 +317,60 @@
 }
 
 .dashboard-print-root.dashboard-print-preview-mode .dashboard-print-table thead th {
+  background-color: #064E3B;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* On-screen Print Preview mode toggled via .arsip-print-preview-mode on .arsip-print-root */
+.arsip-print-root.arsip-print-preview-mode {
+  background-color: #e5e7eb;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-screen-content {
+  display: none;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-report {
+  display: block !important;
+  width: 100%;
+  max-width: 297mm;
+  min-height: 210mm;
+  margin: 1rem auto 0.5rem;
+  padding: 10mm;
+  background: #ffffff;
+  color: #111113;
+  border: 1px solid #d4d4d8;
+  box-shadow: 0 20px 45px rgba(17, 17, 19, 0.14);
+  font-size: 8.5pt;
+  line-height: 1.4;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-section {
+  margin-bottom: 12px;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-card {
+  border: 1px solid #d4d4d8;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.5pt;
+  color: #111113;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-table th,
+.arsip-print-root.arsip-print-preview-mode .arsip-print-table td {
+  border: 1px solid #d4d4d8;
+  padding: 3.5px 5px;
+  vertical-align: top;
+}
+
+.arsip-print-root.arsip-print-preview-mode .arsip-print-table thead th {
   background-color: #064E3B;
   color: #ffffff;
   font-weight: 700;
@@ -677,6 +736,81 @@
   }
 
   .dashboard-print-table thead th {
+    background-color: #064E3B !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+  }
+
+  /* Print-friendly view specifically for ArsipSKView recap report (A4 Landscape) */
+  .arsip-print-root,
+  .arsip-print-root.arsip-print-preview-mode {
+    page: arsip-report;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111113 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .arsip-print-report,
+  .arsip-print-root.arsip-print-preview-mode .arsip-print-report {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    font-size: 8.5pt !important;
+    line-height: 1.4 !important;
+    color: #111113 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .arsip-print-section {
+    break-inside: avoid-page;
+    margin-bottom: 12px !important;
+  }
+
+  .arsip-print-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    border: 1px solid #d4d4d8 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .arsip-print-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 7.5pt !important;
+    color: #111113 !important;
+  }
+
+  .arsip-print-table thead {
+    display: table-header-group !important;
+  }
+
+  .arsip-print-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .arsip-print-table th,
+  .arsip-print-table td {
+    border: 1px solid #d4d4d8 !important;
+    padding: 3.5px 5px !important;
+    vertical-align: top !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .arsip-print-table thead th {
     background-color: #064E3B !important;
     color: #ffffff !important;
     font-weight: 700 !important;

@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { safeFetchJson } from '../utils/ppdiHelpers';
 import { Database, RefreshCw, RotateCcw, CheckCircle2, AlertTriangle, Server, Layers, KeyRound, Plus, Edit2, Trash2, X, Search, Check, HardDrive, Download, ShieldCheck } from 'lucide-react';
 
 export const DbSettingsView: React.FC = () => {
   const { dbStatus, checkDbStatus, initDbTables, setIsDbModalOpen, resetAllData } = usePPDI();
+  const { showToast, confirmDialog } = useFeedback();
   const [isTesting, setIsTesting] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -173,11 +175,15 @@ export const DbSettingsView: React.FC = () => {
   };
 
   const handleResetDemo = async () => {
-    if (
-      !confirm(
-        'PERINGATAN RESET DATA DEMO:\n\nApakah Anda yakin ingin mengembalikan seluruh data simulasi (anggota, SK, pendaftaran, iuran kas, dan akun) ke kondisi awal demo PPDI Kabupaten Bandung?\n\nTindakan ini akan mengosongkan cache lokal browser dan menyinkronkan ulang dataset awal.'
-      )
-    ) {
+    const confirmed = await confirmDialog({
+      title: 'Reset Data Demo Simulasi',
+      message:
+        'Apakah Anda yakin ingin mengembalikan seluruh data simulasi (anggota, SK, pendaftaran, iuran kas, dan akun) ke kondisi awal demo PPDI Kabupaten Bandung?\n\nTindakan ini akan mengosongkan cache lokal browser dan menyinkronkan ulang dataset awal.',
+      confirmLabel: 'Ya, Reset Data Demo',
+      cancelLabel: 'Batal',
+      tone: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -189,6 +195,7 @@ export const DbSettingsView: React.FC = () => {
         success: true,
         message: 'Data demo simulasi berhasil direset ke dataset awal!',
       });
+      showToast('Data demo simulasi berhasil direset ke dataset awal.', 'success');
       fetchTableData(selectedTable);
     } catch (err: any) {
       setFeedback({

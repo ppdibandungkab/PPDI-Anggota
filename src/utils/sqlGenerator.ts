@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS \`anggota\` (
   \`tanggal_lahir\` DATE NOT NULL COMMENT 'Dasar kalkulasi pensiun 60 tahun',
   \`jenis_kelamin\` ENUM('L', 'P') NOT NULL,
   \`agama\` VARCHAR(30) NOT NULL DEFAULT 'Islam',
-  \`pendidikan_terakhir\` ENUM('SMA/SMK', 'D3', 'S1', 'S2') NOT NULL,
+  \`pendidikan_terakhir\` ENUM('SD', 'SMP', 'SMA/SMK', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3') NOT NULL,
   \`no_hp_wa\` VARCHAR(20) NOT NULL COMMENT 'Nomor WA aktif untuk notifikasi',
   \`email\` VARCHAR(100) NULL,
   \`foto\` VARCHAR(255) NULL,
@@ -485,7 +485,7 @@ return new class extends Migration {
             $table->date('tanggal_lahir')->index(); // Evaluasi Pensiun 60 thn
             $table->enum('jenis_kelamin', ['L', 'P']);
             $table->string('agama', 30)->default('Islam');
-            $table->enum('pendidikan_terakhir', ['SMA/SMK', 'D3', 'S1', 'S2']);
+            $table->enum('pendidikan_terakhir', ['SD', 'SMP', 'SMA/SMK', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3']);
             $table->string('no_hp_wa', 20)->index();
             $table->string('email', 100)->nullable();
             $table->string('foto', 255)->nullable();
@@ -635,7 +635,7 @@ class CreatePpdiSchema extends Migration {
             'tanggal_lahir' => ['type' => 'DATE'],
             'jenis_kelamin' => ['type' => 'ENUM', 'constraint' => ['L', 'P']],
             'agama' => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'Islam'],
-            'pendidikan_terakhir' => ['type' => 'ENUM', 'constraint' => ['SMA/SMK', 'D3', 'S1', 'S2']],
+            'pendidikan_terakhir' => ['type' => 'ENUM', 'constraint' => ['SD', 'SMP', 'SMA/SMK', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3']],
             'no_hp_wa' => ['type' => 'VARCHAR', 'constraint' => 20],
             'email' => ['type' => 'VARCHAR', 'constraint' => 100, 'null' => true],
             'foto' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],

@@ -3735,6 +3735,11 @@ app.post('/api/iuran', requirePermission('iuran', 'add'), async (req, res) => {
     if (!pool) throw new Error('Pool not ready');
     const conn = await pool.getConnection();
 
+    const currentSettings = await readSettingsFromDbOrDisk();
+    const defaultIuran = Number(currentSettings?.nilaiIuranDefault) > 0 ? Math.round(Number(currentSettings.nilaiIuranDefault)) : 35000;
+    const parsedJumlah = Number(jumlah);
+    const finalJumlah = Number.isFinite(parsedJumlah) && parsedJumlah > 0 ? Math.round(parsedJumlah) : defaultIuran;
+
     await conn.query(
       `INSERT INTO iuran_anggota (id_anggota, tahun, bulan, jumlah, tgl_bayar, bukti_trf, status_verifikasi)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -3742,7 +3747,7 @@ app.post('/api/iuran', requirePermission('iuran', 'add'), async (req, res) => {
         id_anggota,
         tahun,
         bulan,
-        jumlah || 35000,
+        finalJumlah,
         tgl_bayar || new Date().toISOString().slice(0, 19).replace('T', ' '),
         bukti_trf || 'TRF_BJB_STRUK.png',
         status_verifikasi || 'Pending',
@@ -5641,6 +5646,7 @@ const DEFAULT_SETTINGS = {
   loginBackgroundImage: '',
   loginOverlayOpacity: '0.4',
   syncIntervalSeconds: 60,
+  nilaiIuranDefault: 35000,
   chairman_name: 'Ketua PPDI Kabupaten Bandung',
   chairman_title: 'Ketua Pengurus Daerah PPDI Kabupaten Bandung',
   chairman_photo: '',
@@ -5668,10 +5674,15 @@ function mergeSettingsWithDefaults(data: any): any {
   const chairmanGreeting =
     typeof cleanData?.chairman_greeting === 'string' ? cleanData.chairman_greeting : DEFAULT_SETTINGS.chairman_greeting;
 
+  const rawIuran = Number(cleanData?.nilaiIuranDefault);
+  const nilaiIuranDefault =
+    Number.isFinite(rawIuran) && rawIuran > 0 ? Math.round(rawIuran) : DEFAULT_SETTINGS.nilaiIuranDefault;
+
   return {
     ...DEFAULT_SETTINGS,
     ...cleanData,
     logoUrl: sanitizedLogo,
+    nilaiIuranDefault,
     chairman_name: chairmanName,
     chairman_title: chairmanTitle,
     chairman_photo: chairmanPhoto,
@@ -5805,6 +5816,17 @@ async function handleSaveSettings(req: express.Request, res: express.Response) {
         });
       }
       incomingBody.chairman_greeting = greetingStr;
+    }
+
+    if (incomingBody.nilaiIuranDefault !== undefined) {
+      const parsedIuran = Number(incomingBody.nilaiIuranDefault);
+      if (!Number.isFinite(parsedIuran) || parsedIuran < 1000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nilai iuran bulanan wajib berupa angka minimal Rp 1.000.',
+        });
+      }
+      incomingBody.nilaiIuranDefault = Math.round(parsedIuran);
     }
 
     // Handle optional chairman_photo_base64 alias or chairman_photo base64 upload

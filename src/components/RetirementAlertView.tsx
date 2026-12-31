@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { AnggotaFullDetail } from '../types/ppdi';
 import {
   formatDateIndo,
@@ -32,12 +33,19 @@ import {
   ExternalLink,
   Archive,
   ArrowRight,
+  MessageSquare,
 } from 'lucide-react';
 import {
   computeRetirementDeadline,
   exportPurnaTugasToExcel,
   exportPurnaTugasToPDF,
 } from '../utils/retirementReportExport';
+import {
+  RetirementDistributionChart,
+  RetirementCohortKey,
+  getRetirementCohortKey,
+} from './RetirementDistributionChart';
+import { SendSekdesPurnaModal } from './SendSekdesPurnaModal';
 
 interface RetirementAlertViewProps {
   onOpenDetailModal: (member: AnggotaFullDetail) => void;
@@ -81,6 +89,7 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
     archivePurnaMember,
     runAutoArchivePurnaTugas,
   } = usePPDI();
+  const { showToast, confirmDialog } = useFeedback();
 
   const waSettings = appSettings?.whatsappSettings;
   const fonnteActive = isFonnteWebhookActive(waSettings);
@@ -90,7 +99,20 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
   const [activeCategory, setActiveCategory] = useState<
     'all' | 'h3bulan' | 'kritis' | 'siaga' | 'waspada' | 'sudah'
   >('all');
-  const [ageRangeFilter, setAgeRangeFilter] = useState<'all' | '6m' | '1y' | '2y'>('all');
+  const [ageRangeFilter, setAgeRangeFilter] = useState<
+    | 'all'
+    | '6m'
+    | '1y'
+    | '2y'
+    | '3y'
+    | '4y'
+    | '5y'
+    | 'cohort_y1'
+    | 'cohort_y2'
+    | 'cohort_y3'
+    | 'cohort_y4'
+    | 'cohort_y5'
+  >('all');
   const [autoNotifyScope, setAutoNotifyScope] = useState<
     'h3bulan' | '6m' | '1y' | '2y' | 'filtered'
   >('h3bulan');
@@ -152,6 +174,8 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
   const [showMessagePreview, setShowMessagePreview] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'excel' | null>(null);
+  const [sekdesWaModalOpen, setSekdesWaModalOpen] = useState(false);
+  const [sekdesWaTargetDesaId, setSekdesWaTargetDesaId] = useState<string | null>(null);
 
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const cancelBatchRef = useRef(false);
@@ -255,20 +279,53 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
       (m) => !isExcludedFromPurnaTugas(m) && !isMemberArchivedPurna(m)
     );
 
+    const cohortBuckets: Record<RetirementCohortKey, AnggotaFullDetail[]> = {
+      y1: [],
+      y2: [],
+      y3: [],
+      y4: [],
+      y5: [],
+    };
+    eligibleRetirementMembers.forEach((m) => {
+      const key = getRetirementCohortKey(m.anggota.tanggal_lahir);
+      if (key === 'y1' || key === 'y2' || key === 'y3' || key === 'y4' || key === 'y5') {
+        cohortBuckets[key].push(m);
+      }
+    });
+
     const h3bulan = eligibleRetirementMembers.filter((m) => isWithin3MonthsWindow(m));
     const within6m = eligibleRetirementMembers.filter((m) => isWithinMonthsWindow(m, 6));
-    const within1y = eligibleRetirementMembers.filter((m) => isWithinMonthsWindow(m, 12));
-    const within2y = eligibleRetirementMembers.filter((m) => isWithinMonthsWindow(m, 24));
+    const within1y = cohortBuckets.y1;
+    const within2y = [...cohortBuckets.y1, ...cohortBuckets.y2];
+    const within3y = [...cohortBuckets.y1, ...cohortBuckets.y2, ...cohortBuckets.y3];
+    const within4y = [
+      ...cohortBuckets.y1,
+      ...cohortBuckets.y2,
+      ...cohortBuckets.y3,
+      ...cohortBuckets.y4,
+    ];
+    const within5y = [
+      ...cohortBuckets.y1,
+      ...cohortBuckets.y2,
+      ...cohortBuckets.y3,
+      ...cohortBuckets.y4,
+      ...cohortBuckets.y5,
+    ];
     const kritis = eligibleRetirementMembers.filter((m) => m.statusPensiun === 'Kritis (<6 Bln)');
     const siaga = eligibleRetirementMembers.filter((m) => m.statusPensiun === 'Siaga (<1 Thn)');
     const waspada = eligibleRetirementMembers.filter((m) => m.statusPensiun === 'Waspada (<2 Thn)');
     const sudah = eligibleRetirementMembers.filter((m) => m.statusPensiun === 'Sudah Purna Tugas');
 
     return {
+      eligibleRetirementMembers,
+      cohortBuckets,
       h3bulan,
       within6m,
       within1y,
       within2y,
+      within3y,
+      within4y,
+      within5y,
       kritis,
       siaga,
       waspada,
@@ -286,7 +343,7 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
   // Daftar jabatan strategis yang muncul pada tabel purna tugas (otomatis mengecualikan Staf Perangkat Desa)
   const strategicJabatanOptions = useMemo(() => {
     const names = new Set<string>();
-    categorized.allAlerts.forEach((m) => {
+    categorized.eligibleRetirementMembers.forEach((m) => {
       if (isExcludedFromPurnaTugas(m)) return;
       const nama = (m.jabatanRef?.nama_jabatan || '').trim();
       if (nama && !nama.toLowerCase().includes('staf')) {
@@ -294,18 +351,34 @@ export const RetirementAlertView: React.FC<RetirementAlertViewProps> = ({ onOpen
       }
     });
     return Array.from(names).sort((a, b) => a.localeCompare(b, 'id'));
-  }, [categorized.allAlerts, isExcludedFromPurnaTugas]);
+  }, [categorized.eligibleRetirementMembers, isExcludedFromPurnaTugas]);
 
   const displayList = useMemo(() => {
     let baseList = categorized.allAlerts;
 
-    // Filter Rentang Usia (kumulatif: 6 bulan, 1 tahun, atau 2 tahun ke depan)
+    // Filter Rentang Usia (kumulatif 6 bln - 5 thn atau cohort spesifik dari klik grafik)
     if (ageRangeFilter === '6m') {
       baseList = categorized.within6m;
     } else if (ageRangeFilter === '1y') {
       baseList = categorized.within1y;
     } else if (ageRangeFilter === '2y') {
       baseList = categorized.within2y;
+    } else if (ageRangeFilter === '3y') {
+      baseList = categorized.within3y;
+    } else if (ageRangeFilter === '4y') {
+      baseList = categorized.within4y;
+    } else if (ageRangeFilter === '5y') {
+      baseList = categorized.within5y;
+    } else if (ageRangeFilter === 'cohort_y1') {
+      baseList = categorized.cohortBuckets.y1;
+    } else if (ageRangeFilter === 'cohort_y2') {
+      baseList = categorized.cohortBuckets.y2;
+    } else if (ageRangeFilter === 'cohort_y3') {
+      baseList = categorized.cohortBuckets.y3;
+    } else if (ageRangeFilter === 'cohort_y4') {
+      baseList = categorized.cohortBuckets.y4;
+    } else if (ageRangeFilter === 'cohort_y5') {
+      baseList = categorized.cohortBuckets.y5;
     } else if (activeCategory === 'h3bulan') {
       baseList = categorized.h3bulan;
     } else if (activeCategory === 'kritis') {
@@ -456,7 +529,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
 
         setRowDeliveryStatus((prev) => ({
           ...prev,
-          [idAnggota]: { status: 'sending', detail: 'Mengirim via Fonnte...' },
+          [idAnggota]: { status: 'sending', detail: 'Mengirim...' },
         }));
 
         const res = await dispatchWhatsAppNotification({
@@ -474,7 +547,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
           const nowIso = new Date().toISOString();
           setRowDeliveryStatus((prev) => ({
             ...prev,
-            [idAnggota]: { status: 'sent', detail: 'Terkirim via Fonnte' },
+            [idAnggota]: { status: 'sent', detail: 'Terkirim otomatis' },
           }));
           setNotifiedMap((prev) => ({
             ...prev,
@@ -507,13 +580,15 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
 
       setIsBatchSending(false);
       await fetchWhatsAppLogs();
+      const summaryText =
+        mode === 'auto'
+          ? `Pengiriman otomatis WA (${autoNotifyScopeLabel}) selesai: ${sent} terkirim${failed > 0 ? `, ${failed} gagal` : ''}.`
+          : `Notifikasi massal WA (${autoNotifyScopeLabel}) selesai: ${sent} berhasil dikirim${failed > 0 ? `, ${failed} gagal` : ''}.`;
       setWaFeedback({
         type: sent > 0 && failed === 0 ? 'success' : sent > 0 ? 'success' : 'error',
-        text:
-          mode === 'auto'
-            ? `Pengiriman otomatis WA (${autoNotifyScopeLabel}) selesai: ${sent} terkirim${failed > 0 ? `, ${failed} gagal` : ''} (tercatat di log whatsapp_logs).`
-            : `Notifikasi massal WA (${autoNotifyScopeLabel}) selesai: ${sent} berhasil dikirim via Fonnte${failed > 0 ? `, ${failed} gagal` : ''}.`,
+        text: summaryText,
       });
+      showToast(summaryText, sent > 0 ? 'success' : 'error', { title: 'Notifikasi WhatsApp Massal' });
     },
     [
       fonnteActive,
@@ -568,10 +643,13 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
       }
     }
     if (nextVal && !fonnteActive) {
+      const msg =
+        'Mode otomatis diaktifkan, namun Gateway WhatsApp belum aktif. Aktifkan token perangkat di menu Pengaturan WhatsApp agar pengiriman otomatis berjalan.';
       setWaFeedback({
         type: 'error',
-        text: 'Mode otomatis diaktifkan, namun Gateway Fonnte belum aktif. Aktifkan Token Fonnte di Pengaturan -> Setting WhatsApp (Fonnte) agar pengiriman otomatis berjalan.',
+        text: msg,
       });
+      showToast(msg, 'warning', { title: 'Gateway WhatsApp Belum Aktif' });
     }
   };
 
@@ -598,7 +676,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
           ...prev,
           [idAnggota]: {
             status: 'sent',
-            detail: result.mode === 'fonnte' ? 'Terkirim via Fonnte' : 'Via wa.me',
+            detail: result.mode === 'fonnte' ? 'Terkirim otomatis' : 'Via wa.me',
           },
         }));
         setNotifiedMap((prev) => ({
@@ -616,10 +694,16 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
         }));
       }
 
+      const waMeUrl = result.mode === 'wa_me' && result.success ? result.waMeUrl : undefined;
       setWaFeedback({
         type: result.success ? 'success' : 'error',
         text: result.message,
-        waMeUrl: result.mode === 'wa_me' && result.success ? result.waMeUrl : undefined,
+        waMeUrl,
+      });
+      showToast(result.message, result.success ? 'success' : 'error', {
+        title: result.mode === 'fonnte' ? 'WhatsApp Otomatis' : 'WhatsApp (wa.me)',
+        actionLabel: waMeUrl ? 'Buka Chat WhatsApp' : undefined,
+        actionHref: waMeUrl,
       });
     } finally {
       setSendingWaMemberId(null);
@@ -627,28 +711,29 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
   };
 
   const handleProsesPurnaTugas = async (m: AnggotaFullDetail) => {
-    if (
-      confirm(
-        `Konfirmasi memproses purna tugas & mengarsipkan ${m.anggota.nama_lengkap}? Status jabatan akan diubah menjadi 'Purna Tugas', KTA menjadi 'Non-Aktif', dan anggota akan dipindahkan ke modul Arsip (tidak lagi muncul di notifikasi peringatan harian).`
-      )
-    ) {
+    const confirmed = await confirmDialog({
+      title: 'Proses & Arsipkan Purna Tugas',
+      message: `Konfirmasi memproses purna tugas & mengarsipkan ${m.anggota.nama_lengkap}?\n\nStatus jabatan akan diubah menjadi 'Purna Tugas', KTA menjadi 'Non-Aktif', dan anggota akan dipindahkan ke modul Arsip (tidak lagi muncul di notifikasi peringatan harian).`,
+      confirmLabel: 'Ya, Proses & Arsipkan',
+      cancelLabel: 'Batal',
+      tone: 'warning',
+    });
+    if (confirmed) {
       await archivePurnaMember(m, 'manual');
-      setWaFeedback({
-        type: 'success',
-        text: `${m.anggota.nama_lengkap} telah diproses Purna Tugas dan dipindahkan ke modul Arsip.`,
-      });
+      const msg = `${m.anggota.nama_lengkap} telah diproses Purna Tugas dan dipindahkan ke modul Arsip.`;
+      setWaFeedback({ type: 'success', text: msg });
+      showToast(msg, 'success', { title: 'Arsip Purna Tugas' });
     }
   };
 
   const handleManualAutoArchive = async () => {
     const count = await runAutoArchivePurnaTugas();
-    setWaFeedback({
-      type: 'success',
-      text:
-        count > 0
-          ? `${count} anggota purna tugas berhasil diarsipkan ke modul Arsip dan dikeluarkan dari notifikasi peringatan harian.`
-          : 'Semua anggota yang telah memasuki masa purna tugas sudah tersimpan di modul Arsip.',
-    });
+    const msg =
+      count > 0
+        ? `${count} anggota purna tugas berhasil diarsipkan ke modul Arsip dan dikeluarkan dari notifikasi peringatan harian.`
+        : 'Semua anggota yang telah memasuki masa purna tugas sudah tersimpan di modul Arsip.';
+    setWaFeedback({ type: 'success', text: msg });
+    showToast(msg, 'success', { title: 'Sinkronisasi Arsip' });
   };
 
   const handleOpenArsipPurna = () => {
@@ -665,6 +750,30 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
     }
     if (ageRangeFilter === '2y') {
       return { label: 'Rentang Usia: ≤ 2 Tahun ke Depan (58–60 Thn)', slug: 'rentang_2_tahun' };
+    }
+    if (ageRangeFilter === '3y') {
+      return { label: 'Rentang Usia: ≤ 3 Tahun ke Depan (57–60 Thn)', slug: 'rentang_3_tahun' };
+    }
+    if (ageRangeFilter === '4y') {
+      return { label: 'Rentang Usia: ≤ 4 Tahun ke Depan (56–60 Thn)', slug: 'rentang_4_tahun' };
+    }
+    if (ageRangeFilter === '5y') {
+      return { label: 'Rentang Usia: ≤ 5 Tahun ke Depan (55–60 Thn)', slug: 'rentang_5_tahun' };
+    }
+    if (ageRangeFilter === 'cohort_y1') {
+      return { label: 'Proyeksi Grafik: ≤ 1 Tahun (Usia 59–60 Thn)', slug: 'kohort_1_tahun' };
+    }
+    if (ageRangeFilter === 'cohort_y2') {
+      return { label: 'Proyeksi Grafik: 1–2 Tahun (Usia 58–59 Thn)', slug: 'kohort_1_2_tahun' };
+    }
+    if (ageRangeFilter === 'cohort_y3') {
+      return { label: 'Proyeksi Grafik: 2–3 Tahun (Usia 57–58 Thn)', slug: 'kohort_2_3_tahun' };
+    }
+    if (ageRangeFilter === 'cohort_y4') {
+      return { label: 'Proyeksi Grafik: 3–4 Tahun (Usia 56–57 Thn)', slug: 'kohort_3_4_tahun' };
+    }
+    if (ageRangeFilter === 'cohort_y5') {
+      return { label: 'Proyeksi Grafik: 4–5 Tahun (Usia 55–56 Thn)', slug: 'kohort_4_5_tahun' };
     }
     const map: Record<typeof activeCategory, { label: string; slug: string }> = {
       all: { label: 'Semua Peringatan Purna Tugas', slug: 'semua_peringatan' },
@@ -759,8 +868,22 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                 : 'bg-neutral-50 text-neutral-600 border-neutral-200'
             }`}
           >
-            {fonnteActive ? 'WA: Fonnte Aktif' : 'WA: API wa.me'}
+            {fonnteActive ? 'WA Otomatis Aktif' : 'WA: wa.me'}
           </span>
+
+          {/* Tombol WA ke Sekretaris Desa (Rekap Purna Tugas & Arsip Desa) */}
+          <button
+            type="button"
+            onClick={() => {
+              setSekdesWaTargetDesaId(null);
+              setSekdesWaModalOpen(true);
+            }}
+            title="Kirim rekap masa jabatan perangkat desa (Purna Tugas & Arsip) ke WhatsApp Sekretaris Desa"
+            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#064E3B] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+            <span>WA ke Sekdes</span>
+          </button>
 
           {/* Export Data Purna Tugas Dropdown Button */}
           <div className="relative" ref={exportMenuRef}>
@@ -889,9 +1012,8 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                 </span>
               </div>
               <p className="text-[11px] text-emerald-100 mt-0.5 leading-relaxed">
-                Kirim pengingat masa purna tugas otomatis via Fonnte Gateway atau per baris via tombol{' '}
-                <strong className="text-amber-200">Kirim Notifikasi</strong>. Riwayat dicatat pada{' '}
-                <code className="font-mono text-amber-200">whatsapp_logs</code> untuk mencegah pengiriman ganda.
+                Kirim pengingat masa purna tugas otomatis melalui Gateway WhatsApp atau per baris via tombol{' '}
+                <strong className="text-amber-200">Kirim Notifikasi</strong>. Riwayat dicatat pada log sistem untuk mencegah pengiriman ganda.
               </p>
             </div>
           </div>
@@ -924,7 +1046,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
 
             <label
               className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 cursor-pointer select-none text-xs font-semibold"
-              title="Jika aktif & Gateway Fonnte terhubung, anggota pada target terpilih yang belum dinotifikasi akan dikirimi pesan WA secara otomatis"
+              title="Jika aktif dan Gateway WhatsApp terhubung, anggota pada target terpilih yang belum dinotifikasi akan dikirimi pesan WA secara otomatis"
             >
               <input
                 type="checkbox"
@@ -961,7 +1083,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                 }
                 title={
                   !fonnteActive
-                    ? 'Aktifkan Fonnte Gateway untuk pengiriman massal otomatis, atau klik Kirim Notifikasi pada masing-masing baris tabel'
+                    ? 'Aktifkan Gateway WhatsApp untuk pengiriman massal otomatis, atau klik Kirim Notifikasi pada masing-masing baris tabel'
                     : 'Kirim notifikasi WhatsApp massal ke seluruh target terpilih'
                 }
                 className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
@@ -1016,7 +1138,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                 className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5" />
-                <span>Aktifkan Fonnte Gateway</span>
+                <span>Aktifkan Gateway WhatsApp</span>
               </button>
             )}
           </div>
@@ -1056,7 +1178,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                 Pratinjau Pesan Pengingat Purna Tugas (Contoh: {samplePreviewMember.anggota.nama_lengkap})
               </span>
               <span className="text-[10px] font-mono text-neutral-500">
-                Mode: {fonnteActive ? 'Otomatis via Fonnte Gateway' : 'WhatsApp Link (wa.me)'}
+                Mode: {fonnteActive ? 'WhatsApp Otomatis' : 'WhatsApp Link (wa.me)'}
               </span>
             </div>
             <pre className="p-3 rounded-lg bg-white border border-neutral-200 font-sans text-[11px] text-neutral-800 whitespace-pre-wrap leading-relaxed">
@@ -1269,7 +1391,23 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
         </button>
       </div>
 
-      {/* Dynamic Filter Rentang Usia Menuju Pensiun (6 Bulan / 1 Tahun / 2 Tahun ke Depan) */}
+      {/* Visualisasi Grafik Distribusi Rentang Usia Purna Tugas 1–5 Tahun ke Depan */}
+      <RetirementDistributionChart
+        members={categorized.eligibleRetirementMembers}
+        todayLabel={todayLabel}
+        selectedCohort={
+          ageRangeFilter.startsWith('cohort_')
+            ? (ageRangeFilter.replace('cohort_', '') as RetirementCohortKey)
+            : null
+        }
+        onSelectCohort={(cohortKey) => {
+          const nextValue = `cohort_${cohortKey}` as typeof ageRangeFilter;
+          setAgeRangeFilter((prev) => (prev === nextValue ? 'all' : nextValue));
+          setActiveCategory('all');
+        }}
+      />
+
+      {/* Dynamic Filter Rentang Usia Menuju Pensiun (6 Bulan s.d. 5 Tahun ke Depan) */}
       <div className="bg-white rounded-xl border border-neutral-200 p-3.5 shadow-2xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -1288,20 +1426,39 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                   },
                   {
                     id: '6m',
-                    label: '≤ 6 Bulan ke Depan',
-                    sub: `${categorized.within6m.length} · 59,5–60 Th`,
+                    label: '≤ 6 Bln',
+                    sub: `${categorized.within6m.length}`,
                   },
                   {
                     id: '1y',
-                    label: '≤ 1 Tahun ke Depan',
-                    sub: `${categorized.within1y.length} · 59–60 Th`,
+                    label: '≤ 1 Thn',
+                    sub: `${categorized.within1y.length}`,
                   },
                   {
                     id: '2y',
-                    label: '≤ 2 Tahun ke Depan',
-                    sub: `${categorized.within2y.length} · 58–60 Th`,
+                    label: '≤ 2 Thn',
+                    sub: `${categorized.within2y.length}`,
                   },
-                ] as Array<{ id: 'all' | '6m' | '1y' | '2y'; label: string; sub: string }>
+                  {
+                    id: '3y',
+                    label: '≤ 3 Thn',
+                    sub: `${categorized.within3y.length}`,
+                  },
+                  {
+                    id: '4y',
+                    label: '≤ 4 Thn',
+                    sub: `${categorized.within4y.length}`,
+                  },
+                  {
+                    id: '5y',
+                    label: '≤ 5 Thn',
+                    sub: `${categorized.within5y.length}`,
+                  },
+                ] as Array<{
+                  id: 'all' | '6m' | '1y' | '2y' | '3y' | '4y' | '5y';
+                  label: string;
+                  sub: string;
+                }>
               ).map((opt) => {
                 const isSelected = ageRangeFilter === opt.id;
                 return (
@@ -1315,7 +1472,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                         setActiveCategory('all');
                       }
                     }}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                       isSelected
                         ? 'bg-[#064E3B] text-white border-[#064E3B] shadow-2xs'
                         : 'bg-neutral-50 hover:bg-emerald-50/70 text-neutral-700 border-neutral-200 hover:border-emerald-300'
@@ -1631,7 +1788,7 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                               formatPhoneForWhatsApp(m.anggota.no_hp_wa).length < 8
                                 ? 'Nomor WhatsApp anggota belum diisi atau tidak valid'
                                 : fonnteActive
-                                ? 'Kirim Notifikasi Pengingat Purna Tugas via Fonnte Gateway'
+                                ? 'Kirim Notifikasi Pengingat Purna Tugas via WhatsApp Otomatis'
                                 : 'Kirim Notifikasi Pengingat Purna Tugas via WhatsApp (wa.me)'
                             }
                             className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
@@ -1643,6 +1800,24 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
                             )}
                             <span>{isSendingRow ? 'Mengirim...' : 'Kirim Notifikasi'}</span>
                           </button>
+
+                          {/* Tombol WA Sekretaris Desa untuk Desa anggota ini */}
+                          {currentUser.role !== 'Anggota' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSekdesWaTargetDesaId(
+                                  m.desa?.id_desa || m.jabatanTerkini?.id_desa || null
+                                );
+                                setSekdesWaModalOpen(true);
+                              }}
+                              title={`Kirim rekap masa jabatan perangkat Desa ${m.desa?.nama_desa || ''} (Purna Tugas & Arsip) ke Sekretaris Desa`}
+                              className="px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <MessageSquare className="w-3 h-3 text-emerald-700" />
+                              <span>WA Sekdes</span>
+                            </button>
+                          )}
 
                           {/* Proses Purna Tugas button */}
                           {currentUser.role !== 'Anggota' && m.statusPensiun !== 'Sudah Purna Tugas' && (
@@ -1663,6 +1838,14 @@ Terima kasih atas dedikasi dan pengabdian terbaik Anda bagi kemajuan desa.`;
           </table>
         </div>
       </div>
+
+      {/* Modal WhatsApp Rekap Purna Tugas & Arsip ke Sekretaris Desa */}
+      <SendSekdesPurnaModal
+        isOpen={sekdesWaModalOpen}
+        onClose={() => setSekdesWaModalOpen(false)}
+        initialDesaId={sekdesWaTargetDesaId}
+        defaultScope="both"
+      />
     </div>
   );
 };

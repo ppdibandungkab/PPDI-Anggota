@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePPDI } from '../context/PPDIContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { Anggota, AnggotaFullDetail, RiwayatJabatan, StatusAktifJabatan } from '../types/ppdi';
-import { calculateAgeAndRetirement, generateNextKTA, generateNIPD, formatDateIndo, formatNIPDDisplay, safeFetchJson } from '../utils/ppdiHelpers';
+import { calculateAgeAndRetirement, generateNextKTA, generateNIPD, formatDateIndo, formatNIPDDisplay, safeFetchJson, isStafPerangkatDesaJabatan } from '../utils/ppdiHelpers';
 import { isValidPdfFile, isPdfDataUrl } from '../utils/fileHelpers';
 import {
   X,
@@ -53,6 +54,7 @@ export const AnggotaFormModal: React.FC<AnggotaFormModalProps> = ({
     currentUser,
     setActiveTab,
   } = usePPDI();
+  const { showToast, confirmDialog } = useFeedback();
 
   // Tab State
   const [activeFormTab, setActiveFormTab] = useState<'biodata' | 'riwayat' | 'organisasi'>('biodata');
@@ -76,7 +78,7 @@ export const AnggotaFormModal: React.FC<AnggotaFormModalProps> = ({
   const [tanggalLahir, setTanggalLahir] = useState('1985-05-15');
   const [jenisKelamin, setJenisKelamin] = useState<'L' | 'P'>('L');
   const [agama, setAgama] = useState('Islam');
-  const [pendidikanTerakhir, setPendidikanTerakhir] = useState<'SD' | 'SMP' | 'SMA/SMK' | 'D3' | 'S1' | 'S2' | 'S3'>('SMA/SMK');
+  const [pendidikanTerakhir, setPendidikanTerakhir] = useState<'SD' | 'SMP' | 'SMA/SMK' | 'D1' | 'D2' | 'D3' | 'S1' | 'S2' | 'S3'>('SMA/SMK');
   const [noHpWa, setNoHpWa] = useState('');
   const [email, setEmail] = useState('');
   const [alamatRumah, setAlamatRumah] = useState('');
@@ -1326,9 +1328,11 @@ export const AnggotaFormModal: React.FC<AnggotaFormModalProps> = ({
                   <label className="block text-neutral-700 font-medium mb-1">Pendidikan Terakhir</label>
                   <select
                     value={pendidikanTerakhir}
-                    onChange={(e) => setPendidikanTerakhir(e.target.value as any)}
+                    onChange={(e) => setPendidikanTerakhir(e.target.value as 'SD' | 'SMP' | 'SMA/SMK' | 'D1' | 'D2' | 'D3' | 'S1' | 'S2' | 'S3')}
                     className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-emerald-700"
                   >
+                    <option value="SD">SD / Sederajat</option>
+                    <option value="SMP">SMP / Sederajat</option>
                     <option value="SMA/SMK">SMA / SMK Sederajat</option>
                     <option value="D1">Diploma 1 (D1)</option>
                     <option value="D2">Diploma 2 (D2)</option>
@@ -1337,6 +1341,19 @@ export const AnggotaFormModal: React.FC<AnggotaFormModalProps> = ({
                     <option value="S2">Strata 2 (S2) / Magister</option>
                     <option value="S3">Strata 3 (S3) / Doktor</option>
                   </select>
+                  {(() => {
+                    const matchedJab = jabatanList.find((j) => Number(j.id_jabatan) === Number(selectedJabatan));
+                    const isStaf = isStafPerangkatDesaJabatan(matchedJab, selectedJabatan);
+                    return isStaf ? (
+                      <p className="mt-1 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-1">
+                        Khusus <strong>Staf Perangkat Desa</strong>, pendidikan terakhir tidak dibatasi minimal SMA/Sederajat (SD/SMP diperbolehkan).
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] text-neutral-500">
+                        Umumnya minimal SMA/Sederajat (dikecualikan untuk Staf Perangkat Desa).
+                      </p>
+                    );
+                  })()}
                 </div>
 
                 <div>
@@ -1475,9 +1492,17 @@ export const AnggotaFormModal: React.FC<AnggotaFormModalProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (confirm(`Hapus catatan riwayat jabatan: ${jab?.nama_jabatan}?`)) {
-                                    deleteRiwayatJabatan(rw.id_riwayat);
+                                onClick={async () => {
+                                  const confirmed = await confirmDialog({
+                                    title: 'Hapus Riwayat Jabatan',
+                                    message: `Hapus catatan riwayat jabatan "${jab?.nama_jabatan || 'Perangkat Desa'}"?`,
+                                    confirmLabel: 'Hapus',
+                                    cancelLabel: 'Batal',
+                                    tone: 'danger',
+                                  });
+                                  if (confirmed) {
+                                    await deleteRiwayatJabatan(rw.id_riwayat);
+                                    showToast(`Riwayat jabatan "${jab?.nama_jabatan || 'Perangkat Desa'}" telah dihapus.`, 'success');
                                   }
                                 }}
                                 className="p-1.5 text-neutral-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
