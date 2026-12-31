@@ -714,13 +714,58 @@ export function buildApiAuthHeaders(extraHeaders?: HeadersInit): Headers {
  * Safe fetch wrapper that handles HTML responses, network errors, Laravel Bearer/CSRF headers,
  * and JSON parse failures without altering calling components or UI state.
  */
+const inFlightGetRequests = new Map<
+  string,
+  Promise<{ ok: boolean; status: number; data: any; error?: string }>
+>();
+let rateLimitCooldownUntil = 0;
+
+export function isApiRateLimited(): boolean {
+  return Date.now() < rateLimitCooldownUntil;
+}
+
+export function getRateLimitRemainingSeconds(): number {
+  const remaining = Math.ceil((rateLimitCooldownUntil - Date.now()) / 1000);
+  return remaining > 0 ? remaining : 0;
+}
+
+function isRateLimitBody(text: string): boolean {
+  return /rate\s*exceeded|too\s*many\s*requests/i.test(text);
+}
+
+function activateRateLimitCooldown(retryAfterHeader?: string | null): number {
+  const parsed = Number(retryAfterHeader);
+  const seconds =
+    Number.isFinite(parsed) && parsed > 0 ? Math.min(30, Math.max(5, Math.ceil(parsed))) : 10;
+  rateLimitCooldownUntil = Math.max(rateLimitCooldownUntil, Date.now() + seconds * 1000);
+  return seconds;
+}
+
 export async function safeFetchJson<T = any>(
   input: RequestInfo | URL,
   init?: RequestInit
 ): Promise<{ ok: boolean; status: number; data: T & { success?: boolean; message?: string; error?: string }; error?: string }> {
   const rawUrl: string = typeof input === 'string' ? input : (input instanceof URL ? input.toString() : (input as Request).url);
+  const method = (init?.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
   const baseUrl = getApiBaseUrl();
   const targetUrl = baseUrl && rawUrl.startsWith('/') ? `${baseUrl}${rawUrl}` : rawUrl;
+
+  if (isGet && isApiRateLimited()) {
+    const remaining = getRateLimitRemainingSeconds();
+    const cooldownMsg = `Server sedang membatasi sementara permintaan. Mencoba ulang dalam ${remaining} detik.`;
+    return {
+      ok: false,
+      status: 429,
+      data: { success: false, error: 'RATE_LIMITED', message: cooldownMsg } as any,
+      error: cooldownMsg,
+    };
+  }
+
+  const dedupeKey = isGet ? targetUrl : '';
+  if (isGet && !init?.signal && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey)!;
+  }
 
   const isHtml = (str: string) => {
     const s = str.trim();
@@ -741,100 +786,122 @@ export async function safeFetchJson<T = any>(
     credentials: credentialsMode,
   };
 
-  try {
-    let res = await fetch(targetUrl, secureInit);
-    let text = await res.text();
-
-    // Auto-fallback to same-origin /api/* if a configured custom/env baseUrl returns HTML or 404 (e.g. in AI Studio Preview)
-    if (
-      (res.status === 404 || isHtml(text)) &&
-      baseUrl &&
-      rawUrl.startsWith('/api')
-    ) {
-      try {
-        const sameOriginRes = await fetch(rawUrl, secureInit);
-        const sameOriginText = await sameOriginRes.text();
-        if (!isHtml(sameOriginText) && (sameOriginRes.ok || sameOriginRes.status !== 404)) {
-          setApiBaseUrl('');
-          res = sameOriginRes;
-          text = sameOriginText;
-        }
-      } catch (_) {
-        // Keep original response if same-origin fallback also fails
-      }
-    }
-
-    // Auto-probe local port 3000 ONLY during localhost development when no VITE_API_URL is configured
-    if (
-      (res.status === 404 || isHtml(text)) &&
-      isLocalDevHost &&
-      !baseUrl &&
-      targetUrl.startsWith('/api') &&
-      window.location.port !== '3000'
-    ) {
-      const probeUrl = `${window.location.protocol}//${window.location.hostname}:3000${targetUrl}`;
-      try {
-        const probeRes = await fetch(probeUrl, secureInit);
-        const probeText = await probeRes.text();
-        if (probeRes.ok && !isHtml(probeText)) {
-          const detectedBase = `${window.location.protocol}//${window.location.hostname}:3000`;
-          setApiBaseUrl(detectedBase);
-          res = probeRes;
-          text = probeText;
-        }
-      } catch (_) {
-        // Probe failed, continue with standard error reporting
-      }
-    }
-
-    if (!text || !text.trim()) {
-      return { ok: res.ok, status: res.status, data: { success: res.ok } as any };
-    }
-
-    const trimmed = text.trim();
-    if (isHtml(trimmed)) {
-      const isNotFound = res.status === 404;
-      const isGatewayError = res.status === 502 || res.status === 503 || res.status === 504;
-      const backendHint = baseUrl
-        ? `backend API (${baseUrl})`
-        : 'server backend API (Laravel / Node.js)';
-      let errorMsg = `Server mengembalikan halaman HTML (Status ${res.status}).`;
-      if (isNotFound) {
-        errorMsg = `Endpoint API tidak ditemukan (404 HTML). Pastikan ${backendHint} aktif dan konfigurasi rute /api pada web server (.htaccess / Nginx) sudah benar.`;
-      } else if (isGatewayError) {
-        errorMsg = `Server backend tidak dapat dijangkau (Gateway Error ${res.status}). Pastikan layanan PHP-FPM / backend aktif.`;
-      } else {
-        errorMsg = `Server mengembalikan halaman HTML (Status ${res.status}) bukannya JSON. Periksa konfigurasi VITE_API_URL dan header Accept: application/json pada ${backendHint}.`;
-      }
-      return {
-        ok: false,
-        status: res.status,
-        data: { success: false, error: errorMsg, message: errorMsg } as any,
-        error: errorMsg,
-      };
-    }
-
+  const execute = async (): Promise<{ ok: boolean; status: number; data: T & { success?: boolean; message?: string; error?: string }; error?: string }> => {
     try {
-      const data = JSON.parse(text);
-      // Clear expired/invalid Bearer token automatically on 401 from non-login endpoints
-      if (
-        res.status === 401 &&
-        !rawUrl.includes('/api/auth/login') &&
-        (data?.error === 'TOKEN_EXPIRED' || data?.error === 'UNAUTHENTICATED')
-      ) {
-        setAuthToken(null);
+      let res = await fetch(targetUrl, secureInit);
+      let text = await res.text();
+
+      if (res.status === 429 || isRateLimitBody(text)) {
+        const waitSec = activateRateLimitCooldown(res.headers.get('Retry-After'));
+        const msg = `Server sedang membatasi sementara jumlah permintaan. Mencoba ulang otomatis dalam ${waitSec} detik.`;
+        return {
+          ok: false,
+          status: 429,
+          data: { success: false, error: 'RATE_LIMITED', message: msg } as any,
+          error: msg,
+        };
       }
-      return { ok: res.ok, status: res.status, data };
-    } catch (parseErr: any) {
-      const errorMsg = `Format respons dari server tidak valid JSON: ${parseErr.message}`;
-      return {
-        ok: false,
-        status: res.status,
-        data: { success: false, error: errorMsg, message: errorMsg } as any,
-        error: errorMsg,
-      };
-    }
-  } catch (netErr: any) {
+
+      // Auto-fallback to same-origin /api/* if a configured custom/env baseUrl returns HTML or 404 (e.g. in AI Studio Preview)
+      if (
+        (res.status === 404 || isHtml(text)) &&
+        baseUrl &&
+        rawUrl.startsWith('/api')
+      ) {
+        try {
+          const sameOriginRes = await fetch(rawUrl, secureInit);
+          const sameOriginText = await sameOriginRes.text();
+          if (sameOriginRes.status === 429 || isRateLimitBody(sameOriginText)) {
+            const waitSec = activateRateLimitCooldown(sameOriginRes.headers.get('Retry-After'));
+            const msg = `Server sedang membatasi sementara jumlah permintaan. Mencoba ulang otomatis dalam ${waitSec} detik.`;
+            return {
+              ok: false,
+              status: 429,
+              data: { success: false, error: 'RATE_LIMITED', message: msg } as any,
+              error: msg,
+            };
+          }
+          if (!isHtml(sameOriginText) && (sameOriginRes.ok || sameOriginRes.status !== 404)) {
+            setApiBaseUrl('');
+            res = sameOriginRes;
+            text = sameOriginText;
+          }
+        } catch (_) {
+          // Keep original response if same-origin fallback also fails
+        }
+      }
+
+      // Auto-probe local port 3000 ONLY during localhost development when no VITE_API_URL is configured
+      if (
+        (res.status === 404 || isHtml(text)) &&
+        isLocalDevHost &&
+        !baseUrl &&
+        targetUrl.startsWith('/api') &&
+        window.location.port !== '3000'
+      ) {
+        const probeUrl = `${window.location.protocol}//${window.location.hostname}:3000${targetUrl}`;
+        try {
+          const probeRes = await fetch(probeUrl, secureInit);
+          const probeText = await probeRes.text();
+          if (probeRes.ok && !isHtml(probeText)) {
+            const detectedBase = `${window.location.protocol}//${window.location.hostname}:3000`;
+            setApiBaseUrl(detectedBase);
+            res = probeRes;
+            text = probeText;
+          }
+        } catch (_) {
+          // Probe failed, continue with standard error reporting
+        }
+      }
+
+      if (!text || !text.trim()) {
+        return { ok: res.ok, status: res.status, data: { success: res.ok } as any };
+      }
+
+      const trimmed = text.trim();
+      if (isHtml(trimmed)) {
+        const isNotFound = res.status === 404;
+        const isGatewayError = res.status === 502 || res.status === 503 || res.status === 504;
+        const backendHint = baseUrl
+          ? `backend API (${baseUrl})`
+          : 'server backend API (Laravel / Node.js)';
+        let errorMsg = `Server mengembalikan halaman HTML (Status ${res.status}).`;
+        if (isNotFound) {
+          errorMsg = `Endpoint API tidak ditemukan (404 HTML). Pastikan ${backendHint} aktif dan konfigurasi rute /api pada web server (.htaccess / Nginx) sudah benar.`;
+        } else if (isGatewayError) {
+          errorMsg = `Server backend tidak dapat dijangkau (Gateway Error ${res.status}). Pastikan layanan PHP-FPM / backend aktif.`;
+        } else {
+          errorMsg = `Server mengembalikan halaman HTML (Status ${res.status}) bukannya JSON. Periksa konfigurasi VITE_API_URL dan header Accept: application/json pada ${backendHint}.`;
+        }
+        return {
+          ok: false,
+          status: res.status,
+          data: { success: false, error: errorMsg, message: errorMsg } as any,
+          error: errorMsg,
+        };
+      }
+
+      try {
+        const data = JSON.parse(text);
+        // Clear expired/invalid Bearer token automatically on 401 from non-login endpoints
+        if (
+          res.status === 401 &&
+          !rawUrl.includes('/api/auth/login') &&
+          (data?.error === 'TOKEN_EXPIRED' || data?.error === 'UNAUTHENTICATED')
+        ) {
+          setAuthToken(null);
+        }
+        return { ok: res.ok, status: res.status, data };
+      } catch (parseErr: any) {
+        const errorMsg = `Format respons dari server tidak valid JSON: ${parseErr.message}`;
+        return {
+          ok: false,
+          status: res.status,
+          data: { success: false, error: errorMsg, message: errorMsg } as any,
+          error: errorMsg,
+        };
+      }
+    } catch (netErr: any) {
     // Auto-fallback to same-origin /api/* when custom/external baseUrl fails with network/CORS error
     if (baseUrl && rawUrl.startsWith('/api')) {
       try {
@@ -875,13 +942,24 @@ export async function safeFetchJson<T = any>(
         : 'Server backend API tidak dapat dijangkau dari browser. Pastikan layanan backend aktif atau konfigurasi VITE_API_URL sudah benar.'
       : rawError;
 
-    return {
-      ok: false,
-      status: 0,
-      data: { success: false, error: friendlyError, message: friendlyError, isNetworkError: true } as any,
-      error: friendlyError,
-    };
+      return {
+        ok: false,
+        status: 0,
+        data: { success: false, error: friendlyError, message: friendlyError, isNetworkError: true } as any,
+        error: friendlyError,
+      };
+    }
+  };
+
+  if (isGet && !init?.signal) {
+    const promise = execute().finally(() => {
+      inFlightGetRequests.delete(dedupeKey);
+    });
+    inFlightGetRequests.set(dedupeKey, promise);
+    return promise;
   }
+
+  return execute();
 }
 
 /**

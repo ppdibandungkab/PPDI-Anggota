@@ -66,7 +66,7 @@ interface TelemetrySettingsViewProps {
 export const TelemetrySettingsView: React.FC<TelemetrySettingsViewProps> = ({
   onOpenDbModal,
   onNavigateDbSettings,
-  pollIntervalMs = 10000,
+  pollIntervalMs = 30000,
 }) => {
   const [diagnostic, setDiagnostic] = useState<DiagnosticData | null>(null);
   const [isPolling, setIsPolling] = useState(false);
@@ -74,8 +74,11 @@ export const TelemetrySettingsView: React.FC<TelemetrySettingsViewProps> = ({
   const [lastCheckTime, setLastCheckTime] = useState<Date | null>(null);
   const [latencyHistory, setLatencyHistory] = useState<number[]>([]);
   const isMountedRef = useRef(true);
+  const rateLimitUntilRef = useRef(0);
 
   const fetchDiagnostic = useCallback(async (isManual = false) => {
+    if (!isManual && (typeof document !== 'undefined' && document.hidden)) return;
+    if (!isManual && Date.now() < rateLimitUntilRef.current) return;
     if (isManual) setIsPolling(true);
     const startTime = performance.now();
 
@@ -90,6 +93,23 @@ export const TelemetrySettingsView: React.FC<TelemetrySettingsViewProps> = ({
       clearTimeout(timeoutId);
 
       const fetchTime = Math.round(performance.now() - startTime);
+
+      if (res.status === 429) {
+        rateLimitUntilRef.current = Date.now() + 20000;
+        if (isMountedRef.current) {
+          setDiagnostic((prev) =>
+            prev
+              ? { ...prev, error: 'Batas permintaan sementara tercapai. Polling dijeda 20 detik.' }
+              : {
+                  success: false,
+                  status: 'DEGRADED',
+                  error: 'Batas permintaan sementara tercapai. Polling dijeda 20 detik.',
+                }
+          );
+          setLastCheckTime(new Date());
+        }
+        return;
+      }
 
       if (res.ok) {
         const data: DiagnosticData = await res.json();
@@ -128,7 +148,7 @@ export const TelemetrySettingsView: React.FC<TelemetrySettingsViewProps> = ({
     if (autoRefresh) {
       interval = setInterval(() => {
         fetchDiagnostic();
-      }, pollIntervalMs);
+      }, Math.max(15000, pollIntervalMs));
     }
 
     return () => {

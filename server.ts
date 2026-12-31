@@ -1663,6 +1663,46 @@ async function ensureSignatureColumns(conn: any): Promise<void> {
   signatureColumnsEnsured = true;
 }
 
+let pendidikanColumnsEnsured = false;
+async function ensurePendidikanColumnVarchar(conn: any): Promise<void> {
+  if (pendidikanColumnsEnsured) return;
+  try {
+    const [cols]: [any[], any] = await conn.query(
+      `SELECT TABLE_NAME AS table_name, DATA_TYPE AS data_type, CHARACTER_MAXIMUM_LENGTH AS char_max_len
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME IN ('anggota', 'pendaftaran_perangkat_desa')
+         AND COLUMN_NAME = 'pendidikan_terakhir'`
+    );
+    const allowedTables = new Set(['anggota', 'pendaftaran_perangkat_desa']);
+    let allMigrated = true;
+    const foundTables = new Set<string>();
+    for (const col of cols || []) {
+      const tableName = String(col.table_name || col.TABLE_NAME || '');
+      if (!allowedTables.has(tableName)) continue;
+      foundTables.add(tableName);
+      const dataType = String(col.data_type || col.DATA_TYPE || '').toLowerCase();
+      const maxLen = Number(col.char_max_len ?? col.CHARACTER_MAXIMUM_LENGTH ?? 0);
+      if (dataType !== 'varchar' || maxLen < 30) {
+        try {
+          await conn.query(
+            `ALTER TABLE \`${tableName}\` MODIFY COLUMN \`pendidikan_terakhir\` VARCHAR(30) NOT NULL DEFAULT 'SMA/SMK'`
+          );
+          console.log(`[Schema Migration] Migrated ${tableName}.pendidikan_terakhir from ${dataType}(${maxLen || ''}) to VARCHAR(30)`);
+        } catch (alterErr: any) {
+          allMigrated = false;
+          console.error(`[Schema Migration] Failed to alter ${tableName}.pendidikan_terakhir:`, alterErr?.message || alterErr);
+        }
+      }
+    }
+    if (allMigrated && foundTables.size === allowedTables.size) {
+      pendidikanColumnsEnsured = true;
+    }
+  } catch (err: any) {
+    console.warn('[Schema Migration] Could not inspect pendidikan_terakhir column metadata:', err?.message || err);
+  }
+}
+
 const ID_JABATAN_KEPALA_DESA = 10;
 const ID_JABATAN_STAF_PERANGKAT_DESA = 9;
 
@@ -1916,6 +1956,8 @@ app.post('/api/db/init-tables', requirePermission('settings-db', 'edit'), async 
     try { await conn.query(`ALTER TABLE pendaftaran_perangkat_desa ADD COLUMN foto VARCHAR(255) NULL AFTER tmt_jabatan`); } catch (_) {}
     signatureColumnsEnsured = false;
     await ensureSignatureColumns(conn);
+    pendidikanColumnsEnsured = false;
+    await ensurePendidikanColumnVarchar(conn);
 
     // Seed default superadmin if users table empty
     const [userRows]: [any[], any] = await conn.query('SELECT COUNT(*) as cnt FROM users');
@@ -2561,6 +2603,7 @@ app.post('/api/anggota', requirePermission('anggota', 'add'), async (req, res) =
     conn = await pool.getConnection();
     await ensureAnggotaIntSchema(conn);
     await ensureSignatureColumns(conn);
+    await ensurePendidikanColumnVarchar(conn);
 
     // 0. Cek NIK Unik - Tidak Boleh Duplikat
     const [existingNik]: [any[], any] = await conn.query(
@@ -2613,7 +2656,7 @@ app.post('/api/anggota', requirePermission('anggota', 'add'), async (req, res) =
         anggota.tanggal_lahir || '1990-01-01',
         anggota.jenis_kelamin || 'L',
         anggota.agama || 'Islam',
-        anggota.pendidikan_terakhir || 'S1',
+        String(anggota.pendidikan_terakhir || '').trim() || 'SMA/SMK',
         anggota.no_hp_wa || '081234567890',
         anggota.email || null,
         anggota.foto || null,
@@ -2697,6 +2740,7 @@ app.post('/api/anggota/batch-import', requirePermission('anggota', 'add'), async
     conn = await pool.getConnection();
     await ensureAnggotaIntSchema(conn);
     await ensureSignatureColumns(conn);
+    await ensurePendidikanColumnVarchar(conn);
 
     await conn.beginTransaction();
 
@@ -2764,7 +2808,7 @@ app.post('/api/anggota/batch-import', requirePermission('anggota', 'add'), async
           ang.tanggal_lahir || '1990-01-01',
           ang.jenis_kelamin || 'L',
           ang.agama || 'Islam',
-          ang.pendidikan_terakhir || 'S1',
+          String(ang.pendidikan_terakhir || '').trim() || 'SMA/SMK',
           ang.no_hp_wa || '081234567890',
           ang.email || null,
           ang.foto || null,
@@ -3174,6 +3218,7 @@ app.put('/api/anggota/:id', requirePermission('anggota', 'edit'), async (req, re
     if (!pool) throw new Error('Pool not ready');
     conn = await pool.getConnection();
     await ensureAnggotaIntSchema(conn);
+    await ensurePendidikanColumnVarchar(conn);
 
     // Check NIK uniqueness if changed
     if (data.nik) {
@@ -4662,6 +4707,7 @@ app.post('/api/pendaftaran', async (req, res) => {
     if (!pool) throw new Error('Pool not ready');
     const conn = await pool.getConnection();
     await ensureSignatureColumns(conn);
+    await ensurePendidikanColumnVarchar(conn);
 
     // Cek apakah NIK sudah ada di pendaftaran aktif atau di anggota
     const [existsInAnggota]: [any[], any] = await conn.query(
@@ -4767,7 +4813,7 @@ app.post('/api/pendaftaran', async (req, res) => {
         data.tanggal_lahir || '1990-01-01',
         data.jenis_kelamin || 'L',
         data.agama || 'Islam',
-        data.pendidikan_terakhir || 'S1',
+        String(data.pendidikan_terakhir || '').trim() || 'SMA/SMK',
         data.no_hp_wa,
         data.email || null,
         data.alamat_rumah || 'Kabupaten Bandung',
@@ -5005,6 +5051,8 @@ app.put('/api/pendaftaran/:id', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Path/URL tanda tangan tidak valid.' });
     }
 
+    await ensurePendidikanColumnVarchar(conn);
+
     await conn.query(
       `UPDATE pendaftaran_perangkat_desa SET
         nik = ?,
@@ -5142,9 +5190,11 @@ app.put('/api/pendaftaran/:id/approve', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Pendaftaran ini sudah disetujui sebelumnya' });
     }
 
-    // Ensure signature columns exist BEFORE beginTransaction (DDL triggers implicit commit in MySQL/MariaDB)
+    // Ensure signature & pendidikan columns exist BEFORE beginTransaction (DDL triggers implicit commit in MySQL/MariaDB)
     txStep = 'ensure_signature_columns';
     await ensureSignatureColumns(conn);
+    txStep = 'ensure_pendidikan_column';
+    await ensurePendidikanColumnVarchar(conn);
 
     txStep = 'begin_transaction';
     await conn.beginTransaction();
@@ -5255,7 +5305,7 @@ app.put('/api/pendaftaran/:id/approve', async (req, res) => {
           safeTglLahir,
           normalizedGender,
           p.agama || 'Islam',
-          p.pendidikan_terakhir || 'S1',
+          String(p.pendidikan_terakhir || '').trim() || 'SMA/SMK',
           p.no_hp_wa || '-',
           p.email || null,
           safeFotoPath,
@@ -5279,7 +5329,7 @@ app.put('/api/pendaftaran/:id/approve', async (req, res) => {
           safeTglLahir,
           normalizedGender,
           p.agama || 'Islam',
-          p.pendidikan_terakhir || 'S1',
+          String(p.pendidikan_terakhir || '').trim() || 'SMA/SMK',
           p.no_hp_wa || '-',
           p.email || null,
           safeFotoPath,

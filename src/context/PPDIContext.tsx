@@ -40,6 +40,7 @@ import {
   clearAuthSessionStorage,
   isExemptFromPurnaTugas,
   parseCalendarDateParts,
+  isApiRateLimited,
 } from '../utils/ppdiHelpers';
 import {
   PRIMARY_DEFAULT_PASSWORD,
@@ -792,6 +793,9 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Signature refs to guarantee partial/no-op updates never trigger unnecessary React re-renders
   const lastSignaturesRef = useRef<Record<string, string>>({});
+  const isRefreshInFlightRef = useRef<boolean>(false);
+  const lastSettingsFetchAtRef = useRef<number>(0);
+  const bgPollCycleRef = useRef<number>(0);
   const isChangePasswordOpenRef = useRef<boolean>(isChangePasswordModalOpen);
   useEffect(() => {
     isChangePasswordOpenRef.current = isChangePasswordModalOpen;
@@ -880,11 +884,19 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const isSilent = Boolean(options?.silent);
     const shouldForce = Boolean(options?.force) || !isSilent;
 
-    // Avoid disturbing focused forms/inputs or open password modal during background polling
-    if (isSilent && (isUserActivelyEditingForm() || isChangePasswordOpenRef.current)) {
+    // Avoid disturbing focused forms/inputs, hidden tabs, or rate-limited server during background polling
+    if (
+      isSilent &&
+      (isUserActivelyEditingForm() ||
+        isChangePasswordOpenRef.current ||
+        (typeof document !== 'undefined' && document.hidden) ||
+        isApiRateLimited() ||
+        isRefreshInFlightRef.current)
+    ) {
       return;
     }
 
+    isRefreshInFlightRef.current = true;
     if (!isSilent) {
       setIsSyncing(true);
     }
@@ -895,6 +907,8 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const skipRefFetch = !shouldForce && isRefMasterCacheFresh();
     const skipMemberFetch = !shouldForce && isMemberBundleCacheFresh();
+    const skipSettingsFetch =
+      !shouldForce && Date.now() - lastSettingsFetchAtRef.current < 15000;
 
     try {
       const [refRes, angRes, iurRes, uRes, pendRes, setRes] = await Promise.allSettled([
@@ -903,7 +917,7 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
         safeFetchJson('/api/iuran'),
         safeFetchJson('/api/users'),
         safeFetchJson('/api/pendaftaran'),
-        safeFetchJson('/api/settings'),
+        skipSettingsFetch ? Promise.resolve(null) : safeFetchJson('/api/settings'),
       ]);
 
       // If user started typing while the network request was in-flight, defer DOM updates on silent poll
@@ -1022,7 +1036,8 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // 6. Process Settings (only update React state if settings content truly changed)
-      if (setRes.status === 'fulfilled' && setRes.value.ok && setRes.value.data?.success && setRes.value.data.settings) {
+      if (setRes.status === 'fulfilled' && setRes.value && setRes.value.ok && setRes.value.data?.success && setRes.value.data.settings) {
+        lastSettingsFetchAtRef.current = Date.now();
         const incoming = setRes.value.data.settings;
         const incomingSig = JSON.stringify(incoming);
         if (lastSignaturesRef.current.settings !== incomingSig) {
@@ -1063,6 +1078,7 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Gagal memuat langsung dari MySQL, menggunakan cache lokal:', err);
       }
     } finally {
+      isRefreshInFlightRef.current = false;
       if (!isSilent) {
         setIsSyncing(false);
       }
@@ -1106,6 +1122,18 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         }
         return nextStatus;
+      }
+
+      if (fetchRes.status === 429 || fetchRes.data?.error === 'RATE_LIMITED') {
+        return {
+          success: false,
+          status: 'Batas permintaan sementara tercapai',
+          host: 'localhost',
+          database: 'db_ppdi',
+          user: 'root',
+          code: 'HTTP_429',
+          error: fetchRes.error || fetchRes.data?.message || 'Batas permintaan sementara tercapai. Mencoba ulang otomatis.',
+        };
       }
 
       // If server returned error or HTML fallback
@@ -1400,24 +1428,34 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const loadPublicSettings = async () => {
       try {
-        const [setRes, chairmanRes] = await Promise.allSettled([
-          safeFetchJson('/api/settings'),
-          safeFetchJson('/api/settings/chairman'),
-        ]);
+        const setRes = await safeFetchJson('/api/settings');
         if (!isMounted) return;
 
         const incomingSettings =
-          setRes.status === 'fulfilled' && setRes.value.ok && setRes.value.data?.success && setRes.value.data?.settings
-            ? setRes.value.data.settings
+          setRes.ok && setRes.data?.success && setRes.data?.settings
+            ? setRes.data.settings
             : {};
 
-        const incomingChairman =
-          chairmanRes.status === 'fulfilled' &&
-          chairmanRes.value.ok &&
-          chairmanRes.value.data?.success &&
-          (chairmanRes.value.data?.data || chairmanRes.value.data?.settings)
-            ? chairmanRes.value.data.data || chairmanRes.value.data.settings
-            : {};
+        if (setRes.ok && setRes.data?.success && setRes.data?.settings) {
+          lastSettingsFetchAtRef.current = Date.now();
+        }
+
+        let incomingChairman: Record<string, any> = {};
+        if (
+          !incomingSettings.chairman_name &&
+          setRes.status !== 429 &&
+          !isApiRateLimited()
+        ) {
+          const chairmanRes = await safeFetchJson('/api/settings/chairman');
+          if (!isMounted) return;
+          if (
+            chairmanRes.ok &&
+            chairmanRes.data?.success &&
+            (chairmanRes.data?.data || chairmanRes.data?.settings)
+          ) {
+            incomingChairman = chairmanRes.data.data || chairmanRes.data.settings;
+          }
+        }
 
         const incoming = { ...incomingSettings, ...incomingChairman };
         if (Object.keys(incoming).length === 0) return;
@@ -1460,15 +1498,17 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const runStartupCheck = async () => {
-      console.log('[PPDI] Memicu cek koneksi database MySQL saat pertama membuka website...');
-      void loadPublicSettings();
+      await loadPublicSettings();
+      if (!isMounted) return;
       const statusRes = await checkDbStatus();
       if (isMounted) {
         if (statusRes && statusRes.success) {
-          console.log('[PPDI] MySQL Berhasil Terkoneksi:', statusRes.database, statusRes.serverVersion);
           setDbAlertVisible(false);
           setIsDbModalOpen(false);
           await refreshDataFromMySQL({ silent: true });
+        } else if (statusRes?.code === 'HTTP_429' || statusRes?.code === 'RATE_LIMITED') {
+          // Temporary rate limit from proxy — keep cached data visible without popping DB error modal
+          setDbAlertVisible(false);
         } else {
           console.warn('[PPDI] MySQL Belum Terkoneksi di Hosting:', statusRes?.error || statusRes?.status);
           setDbAlertVisible(true);
@@ -1486,11 +1526,17 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Isolated non-disruptive background polling respecting appSettings.syncIntervalSeconds
   useEffect(() => {
-    const intervalSeconds = Math.max(10, Number(appSettings.syncIntervalSeconds) || 60);
+    const intervalSeconds = Math.max(30, Number(appSettings.syncIntervalSeconds) || 60);
     const intervalMs = intervalSeconds * 1000;
 
     const intervalId = setInterval(() => {
-      checkDbStatus({ silent: true });
+      if ((typeof document !== 'undefined' && document.hidden) || isApiRateLimited()) {
+        return;
+      }
+      bgPollCycleRef.current += 1;
+      if (bgPollCycleRef.current % 3 === 0) {
+        checkDbStatus({ silent: true });
+      }
       refreshDataFromMySQL({ silent: true });
     }, intervalMs);
 
@@ -1532,6 +1578,9 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const pollPendaftaranWatcher = async () => {
+      if ((typeof document !== 'undefined' && document.hidden) || isApiRateLimited()) {
+        return;
+      }
       try {
         const res = await safeFetchJson<any>('/api/pendaftaran');
         if (res.ok && res.data?.success && Array.isArray(res.data.pendaftaran)) {
@@ -1555,7 +1604,7 @@ export const PPDIProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    const watcherId = setInterval(pollPendaftaranWatcher, 15000);
+    const watcherId = setInterval(pollPendaftaranWatcher, 45000);
     return () => clearInterval(watcherId);
   }, [isAuthenticated, currentUser?.id_user, currentUser?.role, hasPermission, detectAndNotifyNewRegistrations]);
 

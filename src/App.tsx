@@ -3,81 +3,95 @@ import { PPDIProvider, usePPDI } from './context/PPDIContext';
 import { LoginForm } from './components/LoginForm';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AnggotaFullDetail, RegulasiItem } from './types/ppdi';
 
-const PublicRegistrationForm = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return factory();
+    }
+  });
+}
+
+const PublicRegistrationForm = lazyWithRetry(() =>
   import('./components/PublicRegistrationForm').then((m) => ({ default: m.PublicRegistrationForm }))
 );
-const DashboardView = lazy(() =>
+const DashboardView = lazyWithRetry(() =>
   import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
-const AnggotaListView = lazy(() =>
+const AnggotaListView = lazyWithRetry(() =>
   import('./components/AnggotaListView').then((m) => ({ default: m.AnggotaListView }))
 );
-const JabatanVerificationView = lazy(() =>
+const JabatanVerificationView = lazyWithRetry(() =>
   import('./components/JabatanVerificationView').then((m) => ({ default: m.JabatanVerificationView }))
 );
-const EKTAView = lazy(() =>
+const EKTAView = lazyWithRetry(() =>
   import('./components/EKTAView').then((m) => ({ default: m.EKTAView }))
 );
-const RetirementAlertView = lazy(() =>
+const RetirementAlertView = lazyWithRetry(() =>
   import('./components/RetirementAlertView').then((m) => ({ default: m.RetirementAlertView }))
 );
-const ArsipSKView = lazy(() =>
+const ArsipSKView = lazyWithRetry(() =>
   import('./components/ArsipSKView').then((m) => ({ default: m.ArsipSKView }))
 );
-const IuranView = lazy(() =>
+const IuranView = lazyWithRetry(() =>
   import('./components/IuranView').then((m) => ({ default: m.IuranView }))
 );
-const SqlSchemaView = lazy(() =>
+const SqlSchemaView = lazyWithRetry(() =>
   import('./components/SqlSchemaView').then((m) => ({ default: m.SqlSchemaView }))
 );
-const UserSettingsView = lazy(() =>
+const UserSettingsView = lazyWithRetry(() =>
   import('./components/UserSettingsView').then((m) => ({ default: m.UserSettingsView }))
 );
-const RoleManagementView = lazy(() =>
+const RoleManagementView = lazyWithRetry(() =>
   import('./components/RoleManagementView').then((m) => ({ default: m.RoleManagementView }))
 );
-const AppSettingsView = lazy(() =>
+const AppSettingsView = lazyWithRetry(() =>
   import('./components/AppSettingsView').then((m) => ({ default: m.AppSettingsView }))
 );
-const PendaftaranApprovalView = lazy(() =>
+const PendaftaranApprovalView = lazyWithRetry(() =>
   import('./components/PendaftaranApprovalView').then((m) => ({ default: m.PendaftaranApprovalView }))
 );
-const AnggotaFormModal = lazy(() =>
+const AnggotaFormModal = lazyWithRetry(() =>
   import('./components/AnggotaFormModal').then((m) => ({ default: m.AnggotaFormModal }))
 );
-const AnggotaDetailModal = lazy(() =>
+const AnggotaDetailModal = lazyWithRetry(() =>
   import('./components/AnggotaDetailModal').then((m) => ({ default: m.AnggotaDetailModal }))
 );
-const PublicVerifyModal = lazy(() =>
+const PublicVerifyModal = lazyWithRetry(() =>
   import('./components/PublicVerifyModal').then((m) => ({ default: m.PublicVerifyModal }))
 );
-const DbConnectionModal = lazy(() =>
+const DbConnectionModal = lazyWithRetry(() =>
   import('./components/DbConnectionModal').then((m) => ({ default: m.DbConnectionModal }))
 );
-const DbSettingsView = lazy(() =>
+const DbSettingsView = lazyWithRetry(() =>
   import('./components/DbSettingsView').then((m) => ({ default: m.DbSettingsView }))
 );
-const TelemetrySettingsView = lazy(() =>
+const TelemetrySettingsView = lazyWithRetry(() =>
   import('./components/TelemetrySettingsView').then((m) => ({ default: m.TelemetrySettingsView }))
 );
-const WhatsAppSettingsView = lazy(() =>
+const WhatsAppSettingsView = lazyWithRetry(() =>
   import('./components/WhatsAppSettingsView').then((m) => ({ default: m.WhatsAppSettingsView }))
 );
-const StatistikWilayahView = lazy(() =>
+const StatistikWilayahView = lazyWithRetry(() =>
   import('./components/StatistikWilayahView').then((m) => ({ default: m.StatistikWilayahView }))
 );
-const LogAktivitasView = lazy(() =>
+const LogAktivitasView = lazyWithRetry(() =>
   import('./components/LogAktivitasView').then((m) => ({ default: m.LogAktivitasView }))
 );
-const ChangePasswordModal = lazy(() =>
+const ChangePasswordModal = lazyWithRetry(() =>
   import('./components/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal }))
 );
-const PustakaRegulasiView = lazy(() =>
+const PustakaRegulasiView = lazyWithRetry(() =>
   import('./components/PustakaRegulasiView').then((m) => ({ default: m.PustakaRegulasiView }))
 );
-const PublicRegulasiModal = lazy(() =>
+const PublicRegulasiModal = lazyWithRetry(() =>
   import('./components/PublicRegulasiModal').then((m) => ({ default: m.PublicRegulasiModal }))
 );
 
@@ -294,6 +308,7 @@ const MainAppContent: React.FC = () => {
 
         {/* Content Viewport */}
         <main className={`flex-1 p-3 sm:p-6 lg:p-8 min-w-0 overflow-x-hidden print:p-0 print:overflow-visible ${!isSidebarPinned ? 'md:pl-9 print:pl-0' : ''}`}>
+          <AppErrorBoundary resetKey={activeTab}>
           <Suspense fallback={<PageLoadingFallback />}>
             {activeTab === 'dashboard' && (
               <DashboardView
@@ -349,12 +364,13 @@ const MainAppContent: React.FC = () => {
               <TelemetrySettingsView
                 onOpenDbModal={() => setIsDbModalOpen(true)}
                 onNavigateDbSettings={() => setActiveTab('settings-db')}
-                pollIntervalMs={12000}
+                pollIntervalMs={30000}
               />
             )}
             {activeTab === 'skema' && <SqlSchemaView />}
             {activeTab === 'statistik-wilayah' && <StatistikWilayahView />}
           </Suspense>
+          </AppErrorBoundary>
         </main>
       </div>
 
